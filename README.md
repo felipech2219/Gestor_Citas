@@ -33,7 +33,10 @@ La aplicación usará una API REST como fuente principal de datos. El frontend c
 La funcionalidad principal del sistema es la gestión de citas, permitiendo relacionar clientes, entrenadores, servicios y horarios disponibles para coordinar las sesiones de entrenamiento ofrecidas por el centro.
 
 El sistema validará automáticamente la disponibilidad de cada entrenador considerando sus horarios, restricciones, servicios asignados y citas existentes, evitando conflictos y traslapes en la agenda.
- 
+
+# Objetivo Principal
+Permitir que los clientes agenden sesiones de entrenamiento con entrenadores especializados, calculando automáticamente el costo y duración total de la cita según el servicio principal y los servicios adicionales seleccionados, garantizando siempre la disponibilidad real del entrenador y la correcta gestión de la agenda.
+
 # Servicios Principales
 - Entrenamiento Personalizado
 - Entrenamiento de Fuerza
@@ -45,12 +48,4 @@ El sistema validará automáticamente la disponibilidad de cada entrenador consi
 - Evaluación Física Inicial
 - Seguimiento de Progreso
 - Sesión de Estiramiento Guiado
-
-# Objetivo Principal
-Permitir que los clientes agenden sesiones de entrenamiento con entrenadores especializados, calculando automáticamente el costo y duración total de la cita según el servicio principal y los servicios adicionales seleccionados, garantizando siempre la disponibilidad real del entrenador y la correcta gestión de la agenda.
-
-# Avance 1 / 10 Noviembre
-Proyecto base funcionando con estructura de carpetas, Layout, Navbar, Footer y navegación entre páginas vacías.
-
-# Avance 2 / 19-23 Noviembre
-Implementación de servicio (services) para hacer uso de los endpointa GET + integración de diseño utilizando Tailwind
+- Plan nutricional básico
