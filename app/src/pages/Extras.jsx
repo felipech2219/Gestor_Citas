@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useForm } from "react-hook-form";
 import { getExtras } from "../services/extrasService";
 import DataStatus from "../components/common/DataStatus";
 import {
@@ -8,8 +9,10 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -18,13 +21,36 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Eye, Clock, DollarSign, PlusCircle } from "lucide-react";
+import { Eye, Clock, DollarSign, PlusCircle, CheckCircle2 } from "lucide-react";
 
 function Extras() {
   const [extras, setExtras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedExtra, setSelectedExtra] = useState(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createdNotification, setCreatedNotification] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
+    defaultValues: {
+      nombre: "",
+      descripcion: "",
+      precio: "",
+      duracion: "",
+    },
+  });
+
+  const onSubmitCreate = (data) => {
+    // Simulación de envío del formulario de adicional (sin POST ni persistencia)
+    setCreatedNotification(`Servicio adicional "${data.nombre}" validado correctamente.`);
+    reset();
+    setIsCreateOpen(false);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -51,12 +77,153 @@ function Extras() {
 
   return (
     <section className="w-full">
-      <div className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Servicios Adicionales</h1>
-        <p className="text-gray-600 mt-1">
-          Complementos para potenciar y personalizar tus sesiones de entrenamiento.
-        </p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Servicios Adicionales</h1>
+          <p className="text-gray-600 mt-1">
+            Complementos para potenciar y personalizar tus sesiones de entrenamiento.
+          </p>
+        </div>
+
+        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+          <PlusCircle className="w-4 h-4 mr-1.5" />
+          Crear Adicional
+        </Button>
       </div>
+
+      {createdNotification && (
+        <Alert variant="success" className="mb-6">
+          <CheckCircle2 className="h-4 w-4" />
+          <AlertDescription>{createdNotification}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Modal Dialog para Crear Adicional */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Crear Servicio Adicional</DialogTitle>
+            <DialogDescription>
+              Agrega un complemento para las sesiones. Validado con react-hook-form.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4 py-2" noValidate>
+            <div>
+              <label htmlFor="extra-nombre" className="block text-sm font-medium text-gray-700 mb-1">
+                Nombre del adicional: <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="extra-nombre"
+                type="text"
+                placeholder="Ej. Plan Nutricional Personalizado"
+                {...register("nombre", {
+                  required: "El nombre del adicional es obligatorio",
+                  minLength: {
+                    value: 3,
+                    message: "Debe tener al menos 3 caracteres",
+                  },
+                  maxLength: {
+                    value: 80,
+                    message: "No puede exceder 80 caracteres",
+                  },
+                })}
+              />
+              {errors.nombre && (
+                <p className="text-xs text-red-600 mt-1">{errors.nombre.message}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="extra-precio" className="block text-sm font-medium text-gray-700 mb-1">
+                  Precio adicional ($): <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="extra-precio"
+                  type="number"
+                  step="0.01"
+                  placeholder="Ej. 5000"
+                  {...register("precio", {
+                    required: "El precio es obligatorio",
+                    min: {
+                      value: 1,
+                      message: "El precio debe ser mayor a 0",
+                    },
+                    max: {
+                      value: 500000,
+                      message: "El precio no puede exceder 500,000",
+                    },
+                  })}
+                />
+                {errors.precio && (
+                  <p className="text-xs text-red-600 mt-1">{errors.precio.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="extra-duracion" className="block text-sm font-medium text-gray-700 mb-1">
+                  Tiempo extra (minutos): <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="extra-duracion"
+                  type="number"
+                  placeholder="Ej. 15"
+                  {...register("duracion", {
+                    required: "La duración es obligatoria",
+                    min: {
+                      value: 0,
+                      message: "La duración no puede ser negativa",
+                    },
+                    max: {
+                      value: 120,
+                      message: "La duración no puede exceder 120 minutos",
+                    },
+                  })}
+                />
+                {errors.duracion && (
+                  <p className="text-xs text-red-600 mt-1">{errors.duracion.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="extra-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
+                Descripción: <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                id="extra-descripcion"
+                rows={3}
+                placeholder="Detalla los beneficios y alcances del adicional..."
+                className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                {...register("descripcion", {
+                  required: "La descripción es obligatoria",
+                  minLength: {
+                    value: 10,
+                    message: "Debe tener al menos 10 caracteres",
+                  },
+                  maxLength: {
+                    value: 300,
+                    message: "No puede exceder 300 caracteres",
+                  },
+                })}
+              />
+              {errors.descripcion && (
+                <p className="text-xs text-red-600 mt-1">{errors.descripcion.message}</p>
+              )}
+            </div>
+
+            <DialogFooter className="pt-4 border-t border-gray-100">
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">
+                Guardar Adicional
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <DataStatus
         loading={loading}

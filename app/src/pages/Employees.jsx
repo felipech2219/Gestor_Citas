@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useForm } from "react-hook-form";
 import { getEmployees } from "../services/employeesService";
+import { getServices } from "../services/servicesService";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
@@ -9,8 +11,10 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -19,22 +23,54 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Eye, Mail, Phone, Award, User, ExternalLink } from "lucide-react";
+import { Eye, Mail, Phone, Award, User, ExternalLink, PlusCircle, CheckCircle2 } from "lucide-react";
 
 function Employees() {
   const [employees, setEmployees] = useState([]);
+  const [availableServices, setAvailableServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createdNotification, setCreatedNotification] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm({
+    defaultValues: {
+      nombre: "",
+      apellidos: "",
+      email: "",
+      telefono: "",
+      especialidad: "",
+      biografia: "",
+      servicios: [],
+    },
+  });
+
+  const onSubmitCreate = (data) => {
+    // Simulación de envío del formulario de entrenador (sin POST ni persistencia)
+    setCreatedNotification(`Entrenador/a "${data.nombre} ${data.apellidos}" validado correctamente con ${data.servicios.length} servicio(s) asignado(s).`);
+    reset();
+    setIsCreateOpen(false);
+  };
 
   useEffect(() => {
     let isMounted = true;
 
-    getEmployees()
-      .then((data) => {
+    Promise.all([
+      getEmployees().catch(() => []),
+      getServices().catch(() => []),
+    ])
+      .then(([empData, servData]) => {
         if (isMounted) {
-          const items = Array.isArray(data) ? data : data?.data || [];
-          setEmployees(items);
+          const empItems = Array.isArray(empData) ? empData : empData?.data || [];
+          const servItems = Array.isArray(servData) ? servData : servData?.data || [];
+          setEmployees(empItems);
+          setAvailableServices(servItems);
           setLoading(false);
         }
       })
@@ -52,12 +88,238 @@ function Employees() {
 
   return (
     <section className="w-full">
-      <div className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Empleados</h1>
-        <p className="text-gray-600 mt-1">
-          Equipo de entrenadores y personal calificado del centro de entrenamiento.
-        </p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Empleados</h1>
+          <p className="text-gray-600 mt-1">
+            Equipo de entrenadores y personal calificado del centro de entrenamiento.
+          </p>
+        </div>
+
+        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+          <PlusCircle className="w-4 h-4 mr-1.5" />
+          Crear Entrenador
+        </Button>
       </div>
+
+      {createdNotification && (
+        <Alert variant="success" className="mb-6">
+          <CheckCircle2 className="h-4 w-4" />
+          <AlertDescription>{createdNotification}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Modal Dialog para Crear Entrenador */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Crear Nuevo Entrenador</DialogTitle>
+            <DialogDescription>
+              Registra los datos del entrenador y asigna los servicios que imparte. Validado con react-hook-form.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4 py-2" noValidate>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="emp-nombre" className="block text-sm font-medium text-gray-700 mb-1">
+                  Nombre: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="emp-nombre"
+                  type="text"
+                  placeholder="Ej. Roberto"
+                  {...register("nombre", {
+                    required: "El nombre es obligatorio",
+                    minLength: {
+                      value: 2,
+                      message: "Debe tener al menos 2 caracteres",
+                    },
+                    maxLength: {
+                      value: 50,
+                      message: "No puede exceder 50 caracteres",
+                    },
+                  })}
+                />
+                {errors.nombre && (
+                  <p className="text-xs text-red-600 mt-1">{errors.nombre.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="emp-apellidos" className="block text-sm font-medium text-gray-700 mb-1">
+                  Apellidos: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="emp-apellidos"
+                  type="text"
+                  placeholder="Ej. Silva Castro"
+                  {...register("apellidos", {
+                    required: "Los apellidos son obligatorios",
+                    minLength: {
+                      value: 2,
+                      message: "Debe tener al menos 2 caracteres",
+                    },
+                    maxLength: {
+                      value: 50,
+                      message: "No puede exceder 50 caracteres",
+                    },
+                  })}
+                />
+                {errors.apellidos && (
+                  <p className="text-xs text-red-600 mt-1">{errors.apellidos.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="emp-email" className="block text-sm font-medium text-gray-700 mb-1">
+                  Correo electrónico: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="emp-email"
+                  type="email"
+                  placeholder="entrenador@ejemplo.com"
+                  {...register("email", {
+                    required: "El correo electrónico es obligatorio",
+                    pattern: {
+                      value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                      message: "Formato de correo inválido",
+                    },
+                  })}
+                />
+                {errors.email && (
+                  <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="emp-telefono" className="block text-sm font-medium text-gray-700 mb-1">
+                  Teléfono: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="emp-telefono"
+                  type="tel"
+                  placeholder="Ej. 70112233"
+                  {...register("telefono", {
+                    required: "El teléfono es obligatorio",
+                    pattern: {
+                      value: /^[0-9+ -]{8,15}$/,
+                      message: "Debe contener entre 8 y 15 dígitos numéricos",
+                    },
+                  })}
+                />
+                {errors.telefono && (
+                  <p className="text-xs text-red-600 mt-1">{errors.telefono.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="emp-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
+                Especialidad principal: <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="emp-especialidad"
+                type="text"
+                placeholder="Ej. Hipertrofia y Acondicionamiento Físico"
+                {...register("especialidad", {
+                  required: "La especialidad es obligatoria",
+                  minLength: {
+                    value: 3,
+                    message: "Debe tener al menos 3 caracteres",
+                  },
+                  maxLength: {
+                    value: 60,
+                    message: "No puede exceder 60 caracteres",
+                  },
+                })}
+              />
+              {errors.especialidad && (
+                <p className="text-xs text-red-600 mt-1">{errors.especialidad.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="emp-biografia" className="block text-sm font-medium text-gray-700 mb-1">
+                Biografía / Experiencia: <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                id="emp-biografia"
+                rows={3}
+                placeholder="Breve reseña sobre certificaciones, trayectoria y logros..."
+                className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                {...register("biografia", {
+                  required: "La biografía es obligatoria",
+                  minLength: {
+                    value: 10,
+                    message: "Debe tener al menos 10 caracteres",
+                  },
+                  maxLength: {
+                    value: 300,
+                    message: "No puede exceder 300 caracteres",
+                  },
+                })}
+              />
+              {errors.biografia && (
+                <p className="text-xs text-red-600 mt-1">{errors.biografia.message}</p>
+              )}
+            </div>
+
+            {/* Asignación de servicios mediante checkboxes de selección múltiple */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Servicios asignados al entrenador: <span className="text-red-500">*</span>
+              </label>
+              <p className="text-xs text-gray-500 mb-2">
+                Selecciona al menos un servicio que el entrenador impartirá (obtenidos por GET):
+              </p>
+
+              {availableServices.length === 0 ? (
+                <p className="text-xs text-gray-400 italic">No hay servicios disponibles para asignar.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 border border-gray-200 rounded-md bg-gray-50">
+                  {availableServices.map((service, index) => {
+                    const servId = String(service.id || service._id || index + 1);
+                    const servTitle = service.nombre || service.name || service.titulo || `Servicio #${servId}`;
+
+                    return (
+                      <label
+                        key={servId}
+                        className="flex items-center gap-2 p-1.5 rounded hover:bg-white text-xs font-medium text-gray-700 cursor-pointer border border-transparent hover:border-gray-200"
+                      >
+                        <input
+                          type="checkbox"
+                          value={servId}
+                          className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                          {...register("servicios", {
+                            validate: (val) =>
+                              (val && val.length > 0) || "Debes seleccionar al menos un servicio",
+                          })}
+                        />
+                        <span className="truncate">{servTitle}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              {errors.servicios && (
+                <p className="text-xs text-red-600 mt-1">{errors.servicios.message}</p>
+              )}
+            </div>
+
+            <DialogFooter className="pt-4 border-t border-gray-100">
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">
+                Guardar Entrenador
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <DataStatus
         loading={loading}

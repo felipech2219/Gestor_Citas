@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { useForm, Controller } from "react-hook-form";
 import { getServices } from "../services/servicesService";
 import DataStatus from "../components/common/DataStatus";
 import {
@@ -9,8 +10,10 @@ import {
   CardContent,
   CardFooter,
 } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Dialog,
   DialogContent,
@@ -20,13 +23,39 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import ImageUpload from "@/components/common/ImageUpload";
-import { Eye, Clock, DollarSign, ExternalLink } from "lucide-react";
+import { Eye, Clock, DollarSign, ExternalLink, PlusCircle, CheckCircle2 } from "lucide-react";
 
 function Services() {
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedService, setSelectedService] = useState(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [createdServiceNotification, setCreatedServiceNotification] = useState(null);
+
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    formState: { errors },
+  } = useForm({
+    defaultValues: {
+      nombre: "",
+      categoria: "",
+      descripcion: "",
+      precio: "",
+      duracion: "",
+      imagen: null,
+    },
+  });
+
+  const onSubmitCreate = (data) => {
+    // Simulación de envío del formulario de creación (sin POST ni persistencia)
+    setCreatedServiceNotification(`Servicio "${data.nombre}" validado correctamente.`);
+    reset();
+    setIsCreateOpen(false);
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -53,12 +82,203 @@ function Services() {
 
   return (
     <section className="w-full">
-      <div className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Servicios</h1>
-        <p className="text-gray-600 mt-1">
-          Servicios de entrenamiento personal disponibles en nuestro centro.
-        </p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Servicios</h1>
+          <p className="text-gray-600 mt-1">
+            Servicios de entrenamiento personal disponibles en nuestro centro.
+          </p>
+        </div>
+
+        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+          <PlusCircle className="w-4 h-4 mr-1.5" />
+          Crear Servicio
+        </Button>
       </div>
+
+      {createdServiceNotification && (
+        <Alert variant="success" className="mb-6">
+          <CheckCircle2 className="h-4 w-4" />
+          <AlertDescription>{createdServiceNotification}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Modal Dialog para Crear Servicio */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Crear Nuevo Servicio</DialogTitle>
+            <DialogDescription>
+              Completa los datos del servicio de entrenamiento. Las validaciones se gestionan con react-hook-form.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4 py-2" noValidate>
+            <div>
+              <label htmlFor="serv-nombre" className="block text-sm font-medium text-gray-700 mb-1">
+                Nombre del servicio: <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="serv-nombre"
+                type="text"
+                placeholder="Ej. Entrenamiento Funcional"
+                {...register("nombre", {
+                  required: "El nombre del servicio es obligatorio",
+                  minLength: {
+                    value: 3,
+                    message: "Debe tener al menos 3 caracteres",
+                  },
+                  maxLength: {
+                    value: 80,
+                    message: "No puede exceder 80 caracteres",
+                  },
+                })}
+              />
+              {errors.nombre && (
+                <p className="text-xs text-red-600 mt-1">{errors.nombre.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="serv-categoria" className="block text-sm font-medium text-gray-700 mb-1">
+                Categoría: <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="serv-categoria"
+                type="text"
+                placeholder="Ej. Resistencia, Fuerza, Cardio"
+                {...register("categoria", {
+                  required: "La categoría es obligatoria",
+                  minLength: {
+                    value: 3,
+                    message: "Debe tener al menos 3 caracteres",
+                  },
+                  maxLength: {
+                    value: 40,
+                    message: "No puede exceder 40 caracteres",
+                  },
+                })}
+              />
+              {errors.categoria && (
+                <p className="text-xs text-red-600 mt-1">{errors.categoria.message}</p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="serv-precio" className="block text-sm font-medium text-gray-700 mb-1">
+                  Precio ($): <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="serv-precio"
+                  type="number"
+                  step="0.01"
+                  placeholder="Ej. 15000"
+                  {...register("precio", {
+                    required: "El precio es obligatorio",
+                    min: {
+                      value: 1,
+                      message: "El precio debe ser mayor a 0",
+                    },
+                    max: {
+                      value: 1000000,
+                      message: "El precio no puede exceder 1,000,000",
+                    },
+                  })}
+                />
+                {errors.precio && (
+                  <p className="text-xs text-red-600 mt-1">{errors.precio.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="serv-duracion" className="block text-sm font-medium text-gray-700 mb-1">
+                  Duración (minutos): <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="serv-duracion"
+                  type="number"
+                  placeholder="Ej. 60"
+                  {...register("duracion", {
+                    required: "La duración es obligatoria",
+                    min: {
+                      value: 15,
+                      message: "La duración mínima es de 15 minutos",
+                    },
+                    max: {
+                      value: 240,
+                      message: "La duración máxima es de 240 minutos",
+                    },
+                  })}
+                />
+                {errors.duracion && (
+                  <p className="text-xs text-red-600 mt-1">{errors.duracion.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="serv-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
+                Descripción: <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                id="serv-descripcion"
+                rows={3}
+                placeholder="Describe los objetivos y detalles de la sesión..."
+                className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                {...register("descripcion", {
+                  required: "La descripción es obligatoria",
+                  minLength: {
+                    value: 10,
+                    message: "La descripción debe tener al menos 10 caracteres",
+                  },
+                  maxLength: {
+                    value: 300,
+                    message: "La descripción no puede exceder 300 caracteres",
+                  },
+                })}
+              />
+              {errors.descripcion && (
+                <p className="text-xs text-red-600 mt-1">{errors.descripcion.message}</p>
+              )}
+            </div>
+
+            {/* Componente reutilizable de carga de imagen integrado con Controller */}
+            <div>
+              <Controller
+                name="imagen"
+                control={control}
+                rules={{
+                  required: "La imagen ilustrativa del servicio es obligatoria",
+                }}
+                render={({ field }) => (
+                  <ImageUpload
+                    id="create-service-image"
+                    label="Fotografía ilustrativa del servicio"
+                    value={field.value}
+                    maxSizeMB={5}
+                    onChange={(_file, previewUrl) => {
+                      field.onChange(previewUrl);
+                    }}
+                  />
+                )}
+              />
+              {errors.imagen && (
+                <p className="text-xs text-red-600 mt-1">{errors.imagen.message}</p>
+              )}
+            </div>
+
+            <DialogFooter className="pt-4 border-t border-gray-100">
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit">
+                Guardar Servicio
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <DataStatus
         loading={loading}
