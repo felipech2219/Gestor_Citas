@@ -1,5 +1,9 @@
 import { getResource } from "./apiConfig";
 
 export async function getRestrictions() {
-  return await getResource("/restrictions", "/restricciones", "Error al obtener las restricciones");
+  return await getResource(
+    "/restricciones-horario",
+    "/restrictions",
+    "Error al obtener las restricciones"
+  );
 }

@@ -5,21 +5,26 @@ const USER_KEY = "user";
 
 export async function login(credentials) {
   try {
-    let response = await fetch(`${API_URL}/auth/login`, {
+    const payload = {
+      correo: credentials.correo || credentials.email,
+      password: credentials.password,
+    };
+
+    let response = await fetch(`${API_URL}/usuarios/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(credentials),
+      body: JSON.stringify(payload),
     });
 
     if (response.status === 404) {
-      response = await fetch(`${API_URL}/login`, {
+      response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(credentials),
+        body: JSON.stringify(payload),
       });
     }
 
@@ -65,13 +70,13 @@ export async function getProfile() {
   }
 
   try {
-    let response = await fetch(`${API_URL}/auth/profile`, {
+    let response = await fetch(`${API_URL}/usuarios/perfil`, {
       method: "GET",
       headers,
     });
 
     if (response.status === 404) {
-      response = await fetch(`${API_URL}/profile`, {
+      response = await fetch(`${API_URL}/auth/profile`, {
         method: "GET",
         headers,
       });
@@ -127,13 +132,32 @@ export function isAuthenticated() {
 
 export async function registerUser(userData) {
   try {
-    let response = await fetch(`${API_URL}/auth/register`, {
+    const payload = {
+      nombre: userData.nombre,
+      primerApellido: userData.primerApellido || userData.apellidos?.split(" ")[0] || userData.apellidos || "",
+      segundoApellido: userData.segundoApellido || userData.apellidos?.split(" ").slice(1).join(" ") || null,
+      correo: userData.correo || userData.email,
+      telefono: userData.telefono || null,
+      password: userData.password,
+    };
+
+    let response = await fetch(`${API_URL}/usuarios/registro`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(userData),
+      body: JSON.stringify(payload),
     });
+
+    if (response.status === 404) {
+      response = await fetch(`${API_URL}/auth/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(userData),
+      });
+    }
 
     if (response.status === 404) {
       response = await fetch(`${API_URL}/register`, {

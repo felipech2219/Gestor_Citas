@@ -74,7 +74,6 @@ function Extras() {
         nombre: data.nombre,
         descripcion: data.descripcion,
         precio: Number(data.precio),
-        duracion: Number(data.duracion),
       };
 
       const result = await createExtra(payload);

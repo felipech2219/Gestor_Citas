@@ -9,7 +9,7 @@ import { AlertCircle, CheckCircle2 } from "lucide-react";
 
 function Login() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
+  const [correo, setCorreo] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -22,7 +22,7 @@ function Login() {
     setSuccess(null);
 
     try {
-      await login({ email, password });
+      await login({ correo, password });
       setSuccess("Inicio de sesión exitoso.");
       setLoading(false);
       navigate("/profile");
@@ -51,8 +51,8 @@ function Login() {
               <Input
                 id="login-email"
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
                 placeholder="usuario@ejemplo.com"
                 required
               />

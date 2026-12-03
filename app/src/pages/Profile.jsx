@@ -83,7 +83,7 @@ function Profile() {
                 {(user.rol || user.role) && (
                   <p className="text-gray-700">
                     <strong className="font-semibold text-gray-900">Rol: </strong>
-                    {user.rol || user.role}
+                    {typeof user.rol === "object" ? user.rol.nombre : user.rol || user.role}
                   </p>
                 )}
                 {(user.telefono || user.phone) && (
