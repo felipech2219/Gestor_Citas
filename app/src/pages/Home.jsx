@@ -21,8 +21,13 @@ function Home() {
             </Link>
           </Button>
           <Button asChild variant="outline" size="sm">
-            <Link to="/schedule-agenda">
+            <Link to="/appointments">
               <CalendarDays className="w-4 h-4 mr-1.5" />
+              Agendar Cita
+            </Link>
+          </Button>
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/schedule-agenda">
               Agenda del Entrenador
             </Link>
           </Button>

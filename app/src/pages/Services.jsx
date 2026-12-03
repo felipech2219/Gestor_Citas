@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
-import { getServices } from "../services/servicesService";
+import { getServices, createService } from "../services/servicesService";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
@@ -23,7 +23,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import ImageUpload from "@/components/common/ImageUpload";
-import { Eye, Clock, DollarSign, ExternalLink, PlusCircle, CheckCircle2 } from "lucide-react";
+import { Eye, Clock, DollarSign, ExternalLink, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
 
 function Services() {
   const [services, setServices] = useState([]);
@@ -32,6 +32,8 @@ function Services() {
   const [selectedService, setSelectedService] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createdServiceNotification, setCreatedServiceNotification] = useState(null);
+  const [createError, setCreateError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
     register,
@@ -50,35 +52,54 @@ function Services() {
     },
   });
 
-  const onSubmitCreate = (data) => {
-    // Simulación de envío del formulario de creación (sin POST ni persistencia)
-    setCreatedServiceNotification(`Servicio "${data.nombre}" validado correctamente.`);
-    reset();
-    setIsCreateOpen(false);
-  };
+  const fetchServices = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getServices();
+      const items = Array.isArray(data) ? data : data?.data || [];
+      setServices(items);
+      setError(null);
+    } catch (err) {
+      setError(err.message || "Error al cargar los servicios");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    fetchServices();
+  }, [fetchServices]);
 
-    getServices()
-      .then((data) => {
-        if (isMounted) {
-          const items = Array.isArray(data) ? data : data?.data || [];
-          setServices(items);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          setError(err.message || "Error al cargar los servicios");
-          setLoading(false);
-        }
-      });
+  const onSubmitCreate = async (data) => {
+    setIsSubmitting(true);
+    setCreateError(null);
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    try {
+      const payload = {
+        nombre: data.nombre,
+        categoria: data.categoria,
+        descripcion: data.descripcion,
+        precio: Number(data.precio),
+        duracion: Number(data.duracion),
+        imagenUrl: data.imagen,
+        imagen: data.imagen,
+      };
+
+      const result = await createService(payload);
+      const createdItem = result?.data || result || { ...payload, id: Date.now() };
+
+      // Actualización visual inmediata del listado y recarga
+      setServices((prev) => [createdItem, ...prev]);
+      setCreatedServiceNotification(`Servicio "${data.nombre}" creado exitosamente.`);
+      reset();
+      setIsCreateOpen(false);
+      fetchServices();
+    } catch (err) {
+      setCreateError(err.message || "Error al guardar el servicio");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <section className="w-full">
@@ -268,12 +289,19 @@ function Services() {
               )}
             </div>
 
+            {createError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{createError}</AlertDescription>
+              </Alert>
+            )}
+
             <DialogFooter className="pt-4 border-t border-gray-100">
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
                 Cancelar
               </Button>
-              <Button type="submit">
-                Guardar Servicio
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Guardando..." : "Guardar Servicio"}
               </Button>
             </DialogFooter>
           </form>

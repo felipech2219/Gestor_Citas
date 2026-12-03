@@ -23,3 +23,47 @@ export async function getResource(endpoint, fallbackEndpoint = null, errorMessag
     throw new Error(error.message || errorMessage);
   }
 }
+
+/**
+ * Realiza una petición POST con soporte de fallback si un endpoint no existe (404)
+ * @param {string} endpoint - Ruta principal
+ * @param {any} data - Cuerpo a enviar (JSON o FormData)
+ * @param {string} [fallbackEndpoint] - Ruta alternativa
+ * @param {string} [errorMessage] - Mensaje de error personalizado
+ */
+export async function postResource(endpoint, data, fallbackEndpoint = null, errorMessage = "Error al guardar los datos") {
+  try {
+    const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
+    const headers = isFormData ? {} : { "Content-Type": "application/json" };
+    const body = isFormData ? data : JSON.stringify(data);
+
+    let response = await fetch(`${API_URL}${endpoint}`, {
+      method: "POST",
+      headers,
+      body,
+    });
+
+    if (response.status === 404 && fallbackEndpoint) {
+      response = await fetch(`${API_URL}${fallbackEndpoint}`, {
+        method: "POST",
+        headers,
+        body,
+      });
+    }
+
+    if (!response.ok) {
+      let serverMsg = errorMessage;
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) serverMsg = errJson.message;
+      } catch {
+        // Ignorar fallo de parseo
+      }
+      throw new Error(serverMsg);
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw new Error(error.message || errorMessage);
+  }
+}

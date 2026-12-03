@@ -1,14 +1,18 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { registerUser } from "../services/authService";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { CheckCircle2, UserPlus } from "lucide-react";
+import { CheckCircle2, AlertCircle, UserPlus } from "lucide-react";
 
 function Register() {
+  const navigate = useNavigate();
   const [successData, setSuccessData] = useState(null);
+  const [submitError, setSubmitError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
     register,
@@ -29,13 +33,37 @@ function Register() {
 
   const passwordValue = watch("password");
 
-  const onSubmit = (data) => {
-    // Simulación de envío de formulario sin guardar datos ni conectar al API
-    setSuccessData({
-      nombre: `${data.nombre} ${data.apellidos}`,
-      correo: data.correo,
-    });
-    reset();
+  const onSubmit = async (data) => {
+    setIsSubmitting(true);
+    setSubmitError(null);
+    setSuccessData(null);
+
+    try {
+      await registerUser({
+        nombre: data.nombre,
+        apellidos: data.apellidos,
+        correo: data.correo,
+        email: data.correo,
+        telefono: data.telefono,
+        password: data.password,
+        rol: "cliente",
+      });
+
+      setSuccessData({
+        nombre: `${data.nombre} ${data.apellidos}`,
+        correo: data.correo,
+      });
+      reset();
+
+      // Redirección después de guardar (al cabo de 1.5s para feedback visual)
+      setTimeout(() => {
+        navigate("/login");
+      }, 1500);
+    } catch (err) {
+      setSubmitError(err.message || "Error al registrar cliente");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -193,16 +221,23 @@ function Register() {
               </div>
             </div>
 
-            <Button type="submit" className="w-full">
-              Registrar Cliente
+            <Button type="submit" disabled={isSubmitting} className="w-full">
+              {isSubmitting ? "Registrando..." : "Registrar Cliente"}
             </Button>
           </form>
+
+          {submitError && (
+            <Alert variant="destructive" className="mt-4">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
+          )}
 
           {successData && (
             <Alert variant="success" className="mt-4">
               <CheckCircle2 className="h-4 w-4" />
               <AlertDescription>
-                Registro validado con éxito para <strong>{successData.nombre}</strong> ({successData.correo}).
+                Registro guardado con éxito para <strong>{successData.nombre}</strong> ({successData.correo}). Redirigiendo al login...
               </AlertDescription>
             </Alert>
           )}

@@ -124,3 +124,52 @@ export function getStoredUser() {
 export function isAuthenticated() {
   return Boolean(getStoredToken() || getStoredUser());
 }
+
+export async function registerUser(userData) {
+  try {
+    let response = await fetch(`${API_URL}/auth/register`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(userData),
+    });
+
+    if (response.status === 404) {
+      response = await fetch(`${API_URL}/register`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(userData),
+      });
+    }
+
+    if (response.status === 404) {
+      response = await fetch(`${API_URL}/clients`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(userData),
+      });
+    }
+
+    if (!response.ok) {
+      let errorMessage = "Error al registrar el cliente";
+      try {
+        const errorData = await response.json();
+        if (errorData?.message) {
+          errorMessage = errorData.message;
+        }
+      } catch {
+        // Ignorar fallo de parseo
+      }
+      throw new Error(errorMessage);
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw new Error(error.message || "Error al conectar con el servicio de registro");
+  }
+}

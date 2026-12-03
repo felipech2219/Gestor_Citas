@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
-import { getExtras } from "../services/extrasService";
+import { getExtras, createExtra } from "../services/extrasService";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
@@ -21,7 +21,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Eye, Clock, DollarSign, PlusCircle, CheckCircle2 } from "lucide-react";
+import { Eye, Clock, DollarSign, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
 
 function Extras() {
   const [extras, setExtras] = useState([]);
@@ -30,6 +30,8 @@ function Extras() {
   const [selectedExtra, setSelectedExtra] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createdNotification, setCreatedNotification] = useState(null);
+  const [createError, setCreateError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
     register,
@@ -45,35 +47,50 @@ function Extras() {
     },
   });
 
-  const onSubmitCreate = (data) => {
-    // Simulación de envío del formulario de adicional (sin POST ni persistencia)
-    setCreatedNotification(`Servicio adicional "${data.nombre}" validado correctamente.`);
-    reset();
-    setIsCreateOpen(false);
-  };
+  const fetchExtras = useCallback(async () => {
+    try {
+      setLoading(true);
+      const data = await getExtras();
+      const items = Array.isArray(data) ? data : data?.data || [];
+      setExtras(items);
+      setError(null);
+    } catch (err) {
+      setError(err.message || "Error al cargar los servicios adicionales");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    fetchExtras();
+  }, [fetchExtras]);
 
-    getExtras()
-      .then((data) => {
-        if (isMounted) {
-          const items = Array.isArray(data) ? data : data?.data || [];
-          setExtras(items);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          setError(err.message || "Error al cargar los servicios adicionales");
-          setLoading(false);
-        }
-      });
+  const onSubmitCreate = async (data) => {
+    setIsSubmitting(true);
+    setCreateError(null);
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    try {
+      const payload = {
+        nombre: data.nombre,
+        descripcion: data.descripcion,
+        precio: Number(data.precio),
+        duracion: Number(data.duracion),
+      };
+
+      const result = await createExtra(payload);
+      const createdItem = result?.data || result || { ...payload, id: Date.now() };
+
+      setExtras((prev) => [createdItem, ...prev]);
+      setCreatedNotification(`Servicio adicional "${data.nombre}" creado exitosamente.`);
+      reset();
+      setIsCreateOpen(false);
+      fetchExtras();
+    } catch (err) {
+      setCreateError(err.message || "Error al guardar el servicio adicional");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <section className="w-full">
@@ -213,12 +230,19 @@ function Extras() {
               )}
             </div>
 
+            {createError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{createError}</AlertDescription>
+              </Alert>
+            )}
+
             <DialogFooter className="pt-4 border-t border-gray-100">
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
                 Cancelar
               </Button>
-              <Button type="submit">
-                Guardar Adicional
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Guardando..." : "Guardar Adicional"}
               </Button>
             </DialogFooter>
           </form>

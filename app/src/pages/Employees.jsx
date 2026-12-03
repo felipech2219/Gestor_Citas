@@ -1,7 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
-import { getEmployees } from "../services/employeesService";
+import { getEmployees, createEmployee } from "../services/employeesService";
 import { getServices } from "../services/servicesService";
 import DataStatus from "../components/common/DataStatus";
 import {
@@ -23,7 +23,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Eye, Mail, Phone, Award, User, ExternalLink, PlusCircle, CheckCircle2 } from "lucide-react";
+import { Eye, Mail, Phone, Award, User, ExternalLink, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
 
 function Employees() {
   const [employees, setEmployees] = useState([]);
@@ -33,6 +33,8 @@ function Employees() {
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createdNotification, setCreatedNotification] = useState(null);
+  const [createError, setCreateError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {
     register,
@@ -51,40 +53,61 @@ function Employees() {
     },
   });
 
-  const onSubmitCreate = (data) => {
-    // Simulación de envío del formulario de entrenador (sin POST ni persistencia)
-    setCreatedNotification(`Entrenador/a "${data.nombre} ${data.apellidos}" validado correctamente con ${data.servicios.length} servicio(s) asignado(s).`);
-    reset();
-    setIsCreateOpen(false);
-  };
+  const fetchEmployeesData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [empData, servData] = await Promise.all([
+        getEmployees().catch(() => []),
+        getServices().catch(() => []),
+      ]);
+      const empItems = Array.isArray(empData) ? empData : empData?.data || [];
+      const servItems = Array.isArray(servData) ? servData : servData?.data || [];
+      setEmployees(empItems);
+      setAvailableServices(servItems);
+      setError(null);
+    } catch (err) {
+      setError(err.message || "Error al cargar los empleados");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
+    fetchEmployeesData();
+  }, [fetchEmployeesData]);
 
-    Promise.all([
-      getEmployees().catch(() => []),
-      getServices().catch(() => []),
-    ])
-      .then(([empData, servData]) => {
-        if (isMounted) {
-          const empItems = Array.isArray(empData) ? empData : empData?.data || [];
-          const servItems = Array.isArray(servData) ? servData : servData?.data || [];
-          setEmployees(empItems);
-          setAvailableServices(servItems);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          setError(err.message || "Error al cargar los empleados");
-          setLoading(false);
-        }
-      });
+  const onSubmitCreate = async (data) => {
+    setIsSubmitting(true);
+    setCreateError(null);
 
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+    try {
+      const payload = {
+        nombre: data.nombre,
+        apellido: data.apellidos,
+        apellidos: data.apellidos,
+        email: data.email,
+        correo: data.email,
+        telefono: data.telefono,
+        especialidad: data.especialidad,
+        biografia: data.biografia,
+        servicios: data.servicios,
+        rol: "entrenador",
+      };
+
+      const result = await createEmployee(payload);
+      const createdItem = result?.data || result || { ...payload, id: Date.now() };
+
+      setEmployees((prev) => [createdItem, ...prev]);
+      setCreatedNotification(`Entrenador/a "${data.nombre} ${data.apellidos}" registrado/a exitosamente.`);
+      reset();
+      setIsCreateOpen(false);
+      fetchEmployeesData();
+    } catch (err) {
+      setCreateError(err.message || "Error al registrar el empleado");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <section className="w-full">
@@ -309,12 +332,19 @@ function Employees() {
               )}
             </div>
 
+            {createError && (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{createError}</AlertDescription>
+              </Alert>
+            )}
+
             <DialogFooter className="pt-4 border-t border-gray-100">
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
                 Cancelar
               </Button>
-              <Button type="submit">
-                Guardar Entrenador
+              <Button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Guardando..." : "Guardar Entrenador"}
               </Button>
             </DialogFooter>
           </form>

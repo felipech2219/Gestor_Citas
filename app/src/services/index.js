@@ -8,4 +8,5 @@ export * from "./rolesService";
 export * from "./specialtiesService";
 export * from "./appointmentStatusesService";
 export * from "./appointmentsService";
+export * from "./clientsService";
 export * from "./authService";

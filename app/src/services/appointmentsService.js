@@ -1,4 +1,4 @@
-import { getResource } from "./apiConfig";
+import { getResource, postResource } from "./apiConfig";
 
 export async function getAppointments() {
   return await getResource(
@@ -13,5 +13,14 @@ export async function getAppointmentById(id) {
     `/appointments/${id}`,
     `/citas/${id}`,
     "Error al obtener la cita"
+  );
+}
+
+export async function createAppointment(appointmentData) {
+  return await postResource(
+    "/appointments",
+    appointmentData,
+    "/citas",
+    "Error al agendar la cita"
   );
 }
