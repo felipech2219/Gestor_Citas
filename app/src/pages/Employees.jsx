@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
+import { useAuth } from "../auth/useAuth";
 import { getEmployees, createEmployee } from "../services/employeesService";
 import { getServices } from "../services/servicesService";
 import DataStatus from "../components/common/DataStatus";
@@ -26,6 +27,7 @@ import {
 import { Eye, Mail, Phone, Award, User, ExternalLink, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
 
 function Employees() {
+  const { hasRole } = useAuth();
   const [employees, setEmployees] = useState([]);
   const [availableServices, setAvailableServices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -119,10 +121,12 @@ function Employees() {
           </p>
         </div>
 
-        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
-          <PlusCircle className="w-4 h-4 mr-1.5" />
-          Crear Entrenador
-        </Button>
+        {hasRole(["Administrador"]) && (
+          <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+            <PlusCircle className="w-4 h-4 mr-1.5" />
+            Crear Entrenador
+          </Button>
+        )}
       </div>
 
       {createdNotification && (

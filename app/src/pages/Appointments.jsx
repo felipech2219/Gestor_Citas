@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
+import { useAuth } from "../auth/useAuth";
 import { getAppointments, createAppointment } from "../services/appointmentsService";
 import { getServices } from "../services/servicesService";
 import { getExtras } from "../services/extrasService";
@@ -36,6 +37,7 @@ import {
 } from "lucide-react";
 
 function Appointments() {
+  const { hasRole } = useAuth();
   const [appointments, setAppointments] = useState([]);
   const [services, setServices] = useState([]);
   const [extras, setExtras] = useState([]);
@@ -191,10 +193,12 @@ function Appointments() {
           </p>
         </div>
 
-        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
-          <PlusCircle className="w-4 h-4 mr-1.5" />
-          Nueva Cita
-        </Button>
+        {hasRole(["Administrador", "Cliente"]) && (
+          <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+            <PlusCircle className="w-4 h-4 mr-1.5" />
+            Nueva Cita
+          </Button>
+        )}
       </div>
 
       {createdNotification && (

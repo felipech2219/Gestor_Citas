@@ -1,58 +1,15 @@
-import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getProfile, logout, getStoredToken, getStoredUser } from "../services/authService";
+import { useAuth } from "../auth/useAuth";
 import DataStatus from "../components/common/DataStatus";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
 function Profile() {
   const navigate = useNavigate();
-  const hasSession = Boolean(getStoredToken() || getStoredUser());
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(hasSession);
-  const [error, setError] = useState(
-    hasSession
-      ? null
-      : "No hay una sesión activa. Por favor, inicia sesión para ver tu perfil."
-  );
-
-  useEffect(() => {
-    let isMounted = true;
-    const token = getStoredToken();
-    const storedUser = getStoredUser();
-
-    if (!token && !storedUser) {
-      return;
-    }
-
-    getProfile()
-      .then((data) => {
-        if (isMounted) {
-          const profileData = data?.user || data?.data || data;
-          setUser(profileData);
-          setLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (isMounted) {
-          if (storedUser) {
-            setUser(storedUser);
-            setLoading(false);
-          } else {
-            setError(err.message || "Error al consultar el perfil");
-            setLoading(false);
-          }
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  const { user, loading, logout, isAuthenticated } = useAuth();
 
   const handleLogout = () => {
     logout();
-    setUser(null);
     navigate("/login");
   };
 
@@ -66,15 +23,15 @@ function Profile() {
         <CardContent>
           <DataStatus
             loading={loading}
-            error={error}
-            empty={!user}
+            error={!isAuthenticated && !loading ? "No hay una sesión activa. Por favor, inicia sesión para ver tu perfil." : null}
+            empty={!user && !loading}
             emptyMessage="No se encontró información del perfil."
           >
             {user && (
               <div className="space-y-3">
                 <p className="text-gray-700">
                   <strong className="font-semibold text-gray-900">Nombre: </strong>
-                  {user.nombre || user.name || "No especificado"}
+                  {[user.nombre || user.name, user.apellidos || user.apellido].filter(Boolean).join(" ") || "No especificado"}
                 </p>
                 <p className="text-gray-700">
                   <strong className="font-semibold text-gray-900">Correo: </strong>
@@ -106,7 +63,7 @@ function Profile() {
             )}
           </DataStatus>
 
-          {!loading && error && (
+          {!loading && !isAuthenticated && (
             <div className="mt-4 pt-4 border-t border-gray-100">
               <Button asChild>
                 <Link to="/login">Ir a Iniciar Sesión</Link>

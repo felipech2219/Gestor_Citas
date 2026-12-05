@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
+import { useAuth } from "../auth/useAuth";
 import { getServices, createService } from "../services/servicesService";
 import DataStatus from "../components/common/DataStatus";
 import {
@@ -26,6 +27,7 @@ import ImageUpload from "@/components/common/ImageUpload";
 import { Eye, Clock, DollarSign, ExternalLink, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
 
 function Services() {
+  const { hasRole } = useAuth();
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -111,10 +113,12 @@ function Services() {
           </p>
         </div>
 
-        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
-          <PlusCircle className="w-4 h-4 mr-1.5" />
-          Crear Servicio
-        </Button>
+        {hasRole(["Administrador"]) && (
+          <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+            <PlusCircle className="w-4 h-4 mr-1.5" />
+            Crear Servicio
+          </Button>
+        )}
       </div>
 
       {createdServiceNotification && (

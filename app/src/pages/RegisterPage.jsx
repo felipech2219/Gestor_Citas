@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
-import { registerUser } from "../services/authService";
+import { registerRequest } from "../auth/authService";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CheckCircle2, AlertCircle, UserPlus } from "lucide-react";
 
-function Register() {
+function RegisterPage() {
   const navigate = useNavigate();
   const [successData, setSuccessData] = useState(null);
   const [submitError, setSubmitError] = useState(null);
@@ -24,7 +24,7 @@ function Register() {
     defaultValues: {
       nombre: "",
       apellidos: "",
-      correo: "",
+      email: "",
       telefono: "",
       password: "",
       confirmPassword: "",
@@ -39,23 +39,22 @@ function Register() {
     setSuccessData(null);
 
     try {
-      await registerUser({
+      await registerRequest({
         nombre: data.nombre,
         apellidos: data.apellidos,
-        correo: data.correo,
-        email: data.correo,
+        email: data.email,
+        correo: data.email,
         telefono: data.telefono,
         password: data.password,
-        rol: "cliente",
+        rol: "Cliente",
       });
 
       setSuccessData({
         nombre: `${data.nombre} ${data.apellidos}`,
-        correo: data.correo,
+        email: data.email,
       });
       reset();
 
-      // Redirección después de guardar (al cabo de 1.5s para feedback visual)
       setTimeout(() => {
         navigate("/login");
       }, 1500);
@@ -134,14 +133,14 @@ function Register() {
             </div>
 
             <div>
-              <label htmlFor="reg-correo" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="reg-email" className="block text-sm font-medium text-gray-700 mb-1">
                 Correo electrónico: <span className="text-red-500">*</span>
               </label>
               <Input
-                id="reg-correo"
+                id="reg-email"
                 type="email"
                 placeholder="cliente@ejemplo.com"
-                {...register("correo", {
+                {...register("email", {
                   required: "El correo electrónico es obligatorio",
                   pattern: {
                     value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
@@ -149,8 +148,8 @@ function Register() {
                   },
                 })}
               />
-              {errors.correo && (
-                <p className="text-xs text-red-600 mt-1">{errors.correo.message}</p>
+              {errors.email && (
+                <p className="text-xs text-red-600 mt-1">{errors.email.message}</p>
               )}
             </div>
 
@@ -237,7 +236,7 @@ function Register() {
             <Alert variant="success" className="mt-4">
               <CheckCircle2 className="h-4 w-4" />
               <AlertDescription>
-                Registro guardado con éxito para <strong>{successData.nombre}</strong> ({successData.correo}). Redirigiendo al login...
+                Registro guardado con éxito para <strong>{successData.nombre}</strong> ({successData.email}). Redirigiendo al login...
               </AlertDescription>
             </Alert>
           )}
@@ -254,4 +253,4 @@ function Register() {
   );
 }
 
-export default Register;
+export default RegisterPage;

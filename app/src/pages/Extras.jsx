@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
+import { useAuth } from "../auth/useAuth";
 import { getExtras, createExtra } from "../services/extrasService";
 import DataStatus from "../components/common/DataStatus";
 import {
@@ -24,6 +25,7 @@ import {
 import { Eye, Clock, DollarSign, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
 
 function Extras() {
+  const { hasRole } = useAuth();
   const [extras, setExtras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -101,10 +103,12 @@ function Extras() {
           </p>
         </div>
 
-        <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
-          <PlusCircle className="w-4 h-4 mr-1.5" />
-          Crear Adicional
-        </Button>
+        {hasRole(["Administrador"]) && (
+          <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+            <PlusCircle className="w-4 h-4 mr-1.5" />
+            Crear Adicional
+          </Button>
+        )}
       </div>
 
       {createdNotification && (

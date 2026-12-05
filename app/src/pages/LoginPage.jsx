@@ -1,15 +1,16 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { login } from "../services/authService";
+import { useNavigate, Link } from "react-router-dom";
+import { useAuth } from "../auth/useAuth";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 
-function Login() {
+function LoginPage() {
   const navigate = useNavigate();
-  const [correo, setCorreo] = useState("");
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -22,7 +23,11 @@ function Login() {
     setSuccess(null);
 
     try {
-      await login({ correo, password });
+      await login({
+        correo: email,
+        password,
+      });
+
       setSuccess("Inicio de sesión exitoso.");
       setLoading(false);
       navigate("/profile");
@@ -51,8 +56,8 @@ function Login() {
               <Input
                 id="login-email"
                 type="email"
-                value={correo}
-                onChange={(e) => setCorreo(e.target.value)}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="usuario@ejemplo.com"
                 required
               />
@@ -94,10 +99,17 @@ function Login() {
               <AlertDescription>{success}</AlertDescription>
             </Alert>
           )}
+
+          <p className="text-center text-xs text-gray-500 mt-4">
+            ¿No tienes cuenta aún?{" "}
+            <Link to="/register" className="text-indigo-600 hover:underline font-medium">
+              Regístrate aquí
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </section>
   );
 }
 
-export default Login;
+export default LoginPage;
