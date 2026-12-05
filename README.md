@@ -70,13 +70,13 @@ npm run init
 
 Abre una **segunda terminal** (manteniendo la API corriendo en la primera):
 
-### 4.1. Ingresar a la carpeta del Frontend e instalar dependencias
+### 4.1 Ingresar a la carpeta del Frontend e instalar dependencias
 ```bash
 cd app
 npm install
 ```
 
-### 4.2. Iniciar el servidor de desarrollo
+### 4.2 Iniciar el servidor de desarrollo
 ```bash
 npm run dev
 ```
@@ -84,6 +84,20 @@ npm run dev
 * **Aplicación Frontend:** [http://localhost:5173](http://localhost:5173)
 
 ---
+
+### 4.3 Arranque tradicional 
+
+- Inicializar Apache y MySQL en XAMPP
+
+```bash
+cd api 
+npm run server
+```
+
+```bash
+cd app
+npm run dev
+```
 
 # Contexto del Proyecto
 Este proyecto consiste en desarrollar una aplicación web para la gestión de citas de un Entrenamiento Personal.
