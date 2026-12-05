@@ -11,7 +11,7 @@ function Home() {
           Sistema de Gestión de Citas
         </h1>
         <p className="text-gray-600 max-w-2xl text-base sm:text-lg mb-6">
-          Bienvenido al centro de Entrenamiento Personal. Administra servicios de entrenamiento, servicios adicionales, entrenadores, horarios y restricciones de agenda.
+          Bienvenido al centro de Entrenamiento Personal. Administra servicios de entrenamiento, servicios adicionales, entrenadores y horarios 
         </p>
         <div className="flex flex-wrap gap-3 justify-center sm:justify-start">
           <Button asChild size="sm">

@@ -38,20 +38,29 @@ function RegisterPage() {
     setSubmitError(null);
     setSuccessData(null);
 
+    const nombreLimpio = data.nombre.trim();
+    const apellidosPartes = data.apellidos.trim().split(/\s+/);
+    const primerApellido = apellidosPartes[0] || "";
+    const segundoApellido = apellidosPartes.slice(1).join(" ") || null;
+    const correoLimpio = data.email.trim();
+    const telefonoLimpio = data.telefono?.trim() || null;
+
     try {
-      await registerRequest({
-        nombre: data.nombre,
-        apellidos: data.apellidos,
-        email: data.email,
-        correo: data.email,
-        telefono: data.telefono,
+      // Payload estricto acorde al esquema Zod: registerClienteSchema
+      const payload = {
+        nombre: nombreLimpio,
+        primerApellido,
+        segundoApellido,
+        correo: correoLimpio,
+        telefono: telefonoLimpio,
         password: data.password,
-        rol: "Cliente",
-      });
+      };
+
+      await registerRequest(payload);
 
       setSuccessData({
-        nombre: `${data.nombre} ${data.apellidos}`,
-        email: data.email,
+        nombre: `${nombreLimpio} ${data.apellidos.trim()}`,
+        email: correoLimpio,
       });
       reset();
 
@@ -182,16 +191,24 @@ function RegisterPage() {
                 <Input
                   id="reg-password"
                   type="password"
-                  placeholder="••••••••"
+                  placeholder="Ej. Cliente123"
                   {...register("password", {
                     required: "La contraseña es obligatoria",
                     minLength: {
-                      value: 6,
-                      message: "La contraseña debe tener al menos 6 caracteres",
+                      value: 8,
+                      message: "La contraseña debe tener al menos 8 caracteres",
                     },
                     maxLength: {
-                      value: 30,
-                      message: "La contraseña no puede exceder 30 caracteres",
+                      value: 100,
+                      message: "La contraseña no puede exceder 100 caracteres",
+                    },
+                    validate: {
+                      hasUpper: (v) =>
+                        /[A-Z]/.test(v) || "Debe contener al menos una letra mayúscula",
+                      hasLower: (v) =>
+                        /[a-z]/.test(v) || "Debe contener al menos una letra minúscula",
+                      hasNumber: (v) =>
+                        /[0-9]/.test(v) || "Debe contener al menos un número",
                     },
                   })}
                 />

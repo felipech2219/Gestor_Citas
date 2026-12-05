@@ -166,11 +166,21 @@ export async function registerRequest(userData) {
       let errorMessage = "Error al registrar el usuario";
       try {
         const errorData = await response.json();
-        if (errorData?.message) {
+        if (Array.isArray(errorData?.validationErrors)) {
+          errorMessage = errorData.validationErrors
+            .map((v) => `${v.field ? `${v.field}: ` : ""}${v.message}`)
+            .join(" | ");
+        } else if (Array.isArray(errorData?.message)) {
+          errorMessage = errorData.message.join(", ");
+        } else if (Array.isArray(errorData?.errors)) {
+          errorMessage = errorData.errors.map((e) => e.msg || e.message || JSON.stringify(e)).join(", ");
+        } else if (errorData?.message) {
           errorMessage = errorData.message;
+        } else if (errorData?.error) {
+          errorMessage = typeof errorData.error === "string" ? errorData.error : JSON.stringify(errorData.error);
         }
       } catch {
-        // Ignorar
+        // Ignorar fallo de parseo
       }
       throw new Error(errorMessage);
     }
