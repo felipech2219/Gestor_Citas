@@ -31,10 +31,16 @@ export async function getResource(endpoint, fallbackEndpoint = null, errorMessag
  * @param {string} [fallbackEndpoint] - Ruta alternativa
  * @param {string} [errorMessage] - Mensaje de error personalizado
  */
-export async function postResource(endpoint, data, fallbackEndpoint = null, errorMessage = "Error al guardar los datos") {
+export async function postResource(endpoint, data, fallbackEndpoint = null, errorMessage = "Error al guardar los datos", customHeaders = {}) {
   try {
     const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
-    const headers = isFormData ? {} : { "Content-Type": "application/json" };
+    const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
+
+    const headers = {
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...customHeaders,
+    };
     const body = isFormData ? data : JSON.stringify(data);
 
     let response = await fetch(`${API_URL}${endpoint}`, {

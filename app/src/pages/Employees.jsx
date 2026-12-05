@@ -48,6 +48,7 @@ function Employees() {
       nombre: "",
       apellidos: "",
       email: "",
+      password: "",
       telefono: "",
       especialidad: "",
       biografia: "",
@@ -83,17 +84,30 @@ function Employees() {
     setCreateError(null);
 
     try {
+      // Sanitizar IDs de servicios convirtiéndolos a números enteros
+      const rawServicios = Array.isArray(data.servicios)
+        ? data.servicios
+        : data.servicios
+        ? [data.servicios]
+        : [];
+      const sanitizedServices = rawServicios
+        .map((s) => Number(s))
+        .filter((n) => !isNaN(n));
+
       const payload = {
-        nombre: data.nombre,
-        apellido: data.apellidos,
-        apellidos: data.apellidos,
-        email: data.email,
-        correo: data.email,
-        telefono: data.telefono,
-        especialidad: data.especialidad,
-        biografia: data.biografia,
-        servicios: data.servicios,
-        rol: "entrenador",
+        nombre: data.nombre.trim(),
+        apellido: data.apellidos.trim(),
+        apellidos: data.apellidos.trim(),
+        email: data.email.trim(),
+        correo: data.email.trim(),
+        password: data.password,
+        telefono: data.telefono.trim(),
+        especialidad: data.especialidad.trim(),
+        biografia: data.biografia.trim(),
+        servicios: sanitizedServices,
+        serviciosIds: sanitizedServices,
+        rol: "Entrenador",
+        role: "Entrenador",
       };
 
       const result = await createEmployee(payload);
@@ -222,6 +236,33 @@ function Employees() {
               </div>
 
               <div>
+                <label htmlFor="emp-password" className="block text-sm font-medium text-gray-700 mb-1">
+                  Contraseña inicial: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="emp-password"
+                  type="password"
+                  placeholder="••••••••"
+                  {...register("password", {
+                    required: "La contraseña es obligatoria",
+                    minLength: {
+                      value: 6,
+                      message: "Debe tener al menos 6 caracteres",
+                    },
+                    maxLength: {
+                      value: 30,
+                      message: "No puede exceder 30 caracteres",
+                    },
+                  })}
+                />
+                {errors.password && (
+                  <p className="text-xs text-red-600 mt-1">{errors.password.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
                 <label htmlFor="emp-telefono" className="block text-sm font-medium text-gray-700 mb-1">
                   Teléfono: <span className="text-red-500">*</span>
                 </label>
@@ -241,31 +282,31 @@ function Employees() {
                   <p className="text-xs text-red-600 mt-1">{errors.telefono.message}</p>
                 )}
               </div>
-            </div>
 
-            <div>
-              <label htmlFor="emp-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
-                Especialidad principal: <span className="text-red-500">*</span>
-              </label>
-              <Input
-                id="emp-especialidad"
-                type="text"
-                placeholder="Ej. Hipertrofia y Acondicionamiento Físico"
-                {...register("especialidad", {
-                  required: "La especialidad es obligatoria",
-                  minLength: {
-                    value: 3,
-                    message: "Debe tener al menos 3 caracteres",
-                  },
-                  maxLength: {
-                    value: 60,
-                    message: "No puede exceder 60 caracteres",
-                  },
-                })}
-              />
-              {errors.especialidad && (
-                <p className="text-xs text-red-600 mt-1">{errors.especialidad.message}</p>
-              )}
+              <div>
+                <label htmlFor="emp-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
+                  Especialidad principal: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="emp-especialidad"
+                  type="text"
+                  placeholder="Ej. Hipertrofia y Acondicionamiento Físico"
+                  {...register("especialidad", {
+                    required: "La especialidad es obligatoria",
+                    minLength: {
+                      value: 3,
+                      message: "Debe tener al menos 3 caracteres",
+                    },
+                    maxLength: {
+                      value: 60,
+                      message: "No puede exceder 60 caracteres",
+                    },
+                  })}
+                />
+                {errors.especialidad && (
+                  <p className="text-xs text-red-600 mt-1">{errors.especialidad.message}</p>
+                )}
+              </div>
             </div>
 
             <div>
@@ -297,14 +338,14 @@ function Employees() {
             {/* Asignación de servicios mediante checkboxes de selección múltiple */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Servicios asignados al entrenador: <span className="text-red-500">*</span>
+                Servicios asignados al entrenador:
               </label>
               <p className="text-xs text-gray-500 mb-2">
-                Selecciona al menos un servicio que el entrenador impartirá (obtenidos por GET):
+                Selecciona los servicios que el entrenador impartirá (obtenidos por GET):
               </p>
 
               {availableServices.length === 0 ? (
-                <p className="text-xs text-gray-400 italic">No hay servicios disponibles para asignar.</p>
+                <p className="text-xs text-gray-400 italic">No hay servicios registrados previamente.</p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 border border-gray-200 rounded-md bg-gray-50">
                   {availableServices.map((service, index) => {
@@ -320,19 +361,13 @@ function Employees() {
                           type="checkbox"
                           value={servId}
                           className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                          {...register("servicios", {
-                            validate: (val) =>
-                              (val && val.length > 0) || "Debes seleccionar al menos un servicio",
-                          })}
+                          {...register("servicios")}
                         />
                         <span className="truncate">{servTitle}</span>
                       </label>
                     );
                   })}
                 </div>
-              )}
-              {errors.servicios && (
-                <p className="text-xs text-red-600 mt-1">{errors.servicios.message}</p>
               )}
             </div>
 
