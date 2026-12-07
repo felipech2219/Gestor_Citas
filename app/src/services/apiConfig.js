@@ -15,7 +15,14 @@ export async function getResource(endpoint, fallbackEndpoint = null, errorMessag
     }
 
     if (!response.ok) {
-      throw new Error(errorMessage);
+      let serverMsg = errorMessage;
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) serverMsg = errJson.message;
+      } catch {
+        // Ignorar fallo de parseo
+      }
+      throw new Error(serverMsg);
     }
 
     return await response.json();
@@ -54,6 +61,96 @@ export async function postResource(endpoint, data, fallbackEndpoint = null, erro
         method: "POST",
         headers,
         body,
+      });
+    }
+
+    if (!response.ok) {
+      let serverMsg = errorMessage;
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) serverMsg = errJson.message;
+      } catch {
+        // Ignorar fallo de parseo
+      }
+      throw new Error(serverMsg);
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw new Error(error.message || errorMessage);
+  }
+}
+
+/**
+ * Realiza una petición PUT con soporte de fallback si un endpoint no existe (404)
+ */
+export async function putResource(endpoint, data, fallbackEndpoint = null, errorMessage = "Error al actualizar los datos", customHeaders = {}) {
+  try {
+    const isFormData = typeof FormData !== "undefined" && data instanceof FormData;
+    const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
+
+    const headers = {
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...customHeaders,
+    };
+    const body = isFormData ? data : JSON.stringify(data);
+
+    let response = await fetch(`${API_URL}${endpoint}`, {
+      method: "PUT",
+      headers,
+      body,
+    });
+
+    if (response.status === 404 && fallbackEndpoint) {
+      response = await fetch(`${API_URL}${fallbackEndpoint}`, {
+        method: "PUT",
+        headers,
+        body,
+      });
+    }
+
+    if (!response.ok) {
+      let serverMsg = errorMessage;
+      try {
+        const errJson = await response.json();
+        if (errJson?.message) serverMsg = errJson.message;
+      } catch {
+        // Ignorar fallo de parseo
+      }
+      throw new Error(serverMsg);
+    }
+
+    return await response.json();
+  } catch (error) {
+    throw new Error(error.message || errorMessage);
+  }
+}
+
+/**
+ * Realiza una petición PATCH con soporte de fallback si un endpoint no existe (404)
+ */
+export async function patchResource(endpoint, data, fallbackEndpoint = null, errorMessage = "Error al modificar el estado", customHeaders = {}) {
+  try {
+    const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
+
+    const headers = {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...customHeaders,
+    };
+
+    let response = await fetch(`${API_URL}${endpoint}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify(data),
+    });
+
+    if (response.status === 404 && fallbackEndpoint) {
+      response = await fetch(`${API_URL}${fallbackEndpoint}`, {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify(data),
       });
     }
 

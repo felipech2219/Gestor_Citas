@@ -2,7 +2,14 @@ import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
 import { useAuth } from "../auth/useAuth";
-import { getServices, createService } from "../services/servicesService";
+import {
+  getServices,
+  createService,
+  updateService,
+  toggleServiceStatus,
+  uploadImage,
+} from "../services/servicesService";
+import { getSpecialties } from "../services/specialtiesService";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
@@ -24,29 +31,55 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import ImageUpload from "@/components/common/ImageUpload";
-import { Eye, Clock, DollarSign, ExternalLink, PlusCircle, CheckCircle2, AlertCircle } from "lucide-react";
+import {
+  Eye,
+  Clock,
+  DollarSign,
+  ExternalLink,
+  PlusCircle,
+  CheckCircle2,
+  AlertCircle,
+  Pencil,
+  Power,
+  PowerOff,
+} from "lucide-react";
 
 function Services() {
   const { hasRole } = useAuth();
+  const isAdmin = hasRole(["Administrador"]);
+
   const [services, setServices] = useState([]);
+  const [specialties, setSpecialties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedService, setSelectedService] = useState(null);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createdServiceNotification, setCreatedServiceNotification] = useState(null);
-  const [createError, setCreateError] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [selectedService, setSelectedService] = useState(null);
+
+  // Estados de Modales
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingService, setEditingService] = useState(null);
+
+  // Feedback y carga
+  const [notification, setNotification] = useState(null);
+  const [formError, setFormError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [statusLoadingId, setStatusLoadingId] = useState(null);
+
+  // Archivos físicos subidos temporalmente para enviar al endpoint de imágenes
+  const [createImageFile, setCreateImageFile] = useState(null);
+  const [editImageFile, setEditImageFile] = useState(null);
+
+  // Formulario Crear
   const {
-    register,
-    handleSubmit,
-    control,
-    reset,
-    formState: { errors },
+    register: registerCreate,
+    handleSubmit: handleSubmitCreate,
+    control: controlCreate,
+    reset: resetCreate,
+    formState: { errors: errorsCreate },
   } = useForm({
     defaultValues: {
       nombre: "",
-      categoria: "",
+      especialidadId: "",
       descripcion: "",
       precio: "",
       duracion: "",
@@ -54,12 +87,28 @@ function Services() {
     },
   });
 
+  // Formulario Editar
+  const {
+    register: registerEdit,
+    handleSubmit: handleSubmitEdit,
+    control: controlEdit,
+    reset: resetEdit,
+    formState: { errors: errorsEdit },
+  } = useForm();
+
   const fetchServices = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await getServices();
-      const items = Array.isArray(data) ? data : data?.data || [];
+      const [servicesRes, specialtiesRes] = await Promise.all([
+        getServices().catch(() => []),
+        getSpecialties().catch(() => []),
+      ]);
+
+      const items = Array.isArray(servicesRes) ? servicesRes : servicesRes?.data || [];
+      const specItems = Array.isArray(specialtiesRes) ? specialtiesRes : specialtiesRes?.data || [];
+
       setServices(items);
+      setSpecialties(specItems);
       setError(null);
     } catch (err) {
       setError(err.message || "Error al cargar los servicios");
@@ -74,32 +123,120 @@ function Services() {
 
   const onSubmitCreate = async (data) => {
     setIsSubmitting(true);
-    setCreateError(null);
+    setFormError(null);
 
     try {
+      let finalImageName = null;
+
+      // 1. Si se cargó un archivo físico de imagen, subirlo primero a /images/upload
+      if (createImageFile) {
+        const uploadRes = await uploadImage(createImageFile);
+        finalImageName = uploadRes?.fileName || uploadRes?.data?.fileName || null;
+      }
+
+      // 2. Resolver especialidad válida (especialidadId numérico)
+      const parsedSpecId = Number(data.especialidadId) || (specialties[0]?.id ? Number(specialties[0].id) : 1);
+
       const payload = {
-        nombre: data.nombre,
-        categoria: data.categoria,
-        descripcion: data.descripcion,
-        precio: Number(data.precio),
-        duracion: Number(data.duracion),
-        imagenUrl: data.imagen,
-        imagen: data.imagen,
+        nombre: data.nombre.trim(),
+        descripcion: data.descripcion.trim(),
+        precioBase: Number(data.precio),
+        duracionMinutos: Number(data.duracion),
+        especialidadId: parsedSpecId,
+        imagen: finalImageName,
       };
 
-      const result = await createService(payload);
-      const createdItem = result?.data || result || { ...payload, id: Date.now() };
+      await createService(payload);
 
-      // Actualización visual inmediata del listado y recarga
-      setServices((prev) => [createdItem, ...prev]);
-      setCreatedServiceNotification(`Servicio "${data.nombre}" creado exitosamente.`);
-      reset();
+      setNotification(`Servicio "${data.nombre}" creado exitosamente.`);
+      resetCreate();
+      setCreateImageFile(null);
       setIsCreateOpen(false);
-      fetchServices();
+      await fetchServices();
     } catch (err) {
-      setCreateError(err.message || "Error al guardar el servicio");
+      setFormError(err.message || "Error al guardar el servicio");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenEdit = (service) => {
+    setEditingService(service);
+    setFormError(null);
+    setEditImageFile(null);
+
+    const price = service.precioBase ?? service.precio ?? service.price ?? "";
+    const duration = service.duracionMinutos ?? service.duracion ?? service.duration ?? "";
+    const specId = service.especialidadId ?? service.especialidad?.id ?? (specialties[0]?.id || 1);
+    const imgName = service.imagen ?? service.imagenUrl ?? null;
+
+    resetEdit({
+      nombre: service.nombre || service.name || "",
+      especialidadId: String(specId),
+      descripcion: service.descripcion || service.description || "",
+      precio: String(price),
+      duracion: String(duration),
+      imagen: imgName,
+    });
+  };
+
+  const onSubmitEdit = async (data) => {
+    if (!editingService) return;
+    setIsSubmitting(true);
+    setFormError(null);
+
+    try {
+      let finalImageName = editingService.imagen || null;
+
+      // Si seleccionó una imagen nueva, subirla pasando previousFileName para limpieza
+      if (editImageFile) {
+        const uploadRes = await uploadImage(editImageFile, editingService.imagen || null);
+        finalImageName = uploadRes?.fileName || uploadRes?.data?.fileName || null;
+      }
+
+      const parsedSpecId = Number(data.especialidadId) || (specialties[0]?.id ? Number(specialties[0].id) : 1);
+
+      const payload = {
+        nombre: data.nombre.trim(),
+        descripcion: data.descripcion.trim(),
+        precioBase: Number(data.precio),
+        duracionMinutos: Number(data.duracion),
+        especialidadId: parsedSpecId,
+        imagen: finalImageName,
+      };
+
+      const targetId = editingService.id || editingService._id;
+      await updateService(targetId, payload);
+
+      setNotification(`Servicio "${data.nombre}" actualizado correctamente.`);
+      setEditingService(null);
+      setEditImageFile(null);
+      await fetchServices();
+    } catch (err) {
+      setFormError(err.message || "Error al actualizar el servicio");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleToggleStatus = async (service, e) => {
+    e?.stopPropagation();
+    const serviceId = service.id || service._id;
+    if (!serviceId) return;
+
+    const currentStatus = service.activo !== false;
+    const nextStatus = !currentStatus;
+
+    try {
+      setStatusLoadingId(serviceId);
+      await toggleServiceStatus(serviceId, nextStatus);
+      setNotification(`Servicio ${nextStatus ? "activado" : "desactivado"} correctamente.`);
+      await fetchServices();
+    } catch (err) {
+      setNotification(null);
+      alert(err.message || "No se pudo cambiar el estado del servicio");
+    } finally {
+      setStatusLoadingId(null);
     }
   };
 
@@ -121,15 +258,22 @@ function Services() {
         )}
       </div>
 
-      {createdServiceNotification && (
+      {notification && (
         <Alert variant="success" className="mb-6">
           <CheckCircle2 className="h-4 w-4" />
-          <AlertDescription>{createdServiceNotification}</AlertDescription>
+          <AlertDescription>{notification}</AlertDescription>
         </Alert>
       )}
 
       {/* Modal Dialog para Crear Servicio */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+      <Dialog open={isCreateOpen} onOpenChange={(open) => {
+        setIsCreateOpen(open);
+        if (!open) {
+          setFormError(null);
+          resetCreate();
+          setCreateImageFile(null);
+        }
+      }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">Crear Nuevo Servicio</DialogTitle>
@@ -138,7 +282,7 @@ function Services() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4 py-2" noValidate>
+          <form onSubmit={handleSubmitCreate(onSubmitCreate)} className="space-y-4 py-2" noValidate>
             <div>
               <label htmlFor="serv-nombre" className="block text-sm font-medium text-gray-700 mb-1">
                 Nombre del servicio: <span className="text-red-500">*</span>
@@ -147,72 +291,72 @@ function Services() {
                 id="serv-nombre"
                 type="text"
                 placeholder="Ej. Entrenamiento Funcional"
-                {...register("nombre", {
+                {...registerCreate("nombre", {
                   required: "El nombre del servicio es obligatorio",
                   minLength: {
                     value: 3,
                     message: "Debe tener al menos 3 caracteres",
                   },
                   maxLength: {
-                    value: 80,
-                    message: "No puede exceder 80 caracteres",
+                    value: 120,
+                    message: "No puede exceder 120 caracteres",
                   },
                 })}
               />
-              {errors.nombre && (
-                <p className="text-xs text-red-600 mt-1">{errors.nombre.message}</p>
+              {errorsCreate.nombre && (
+                <p className="text-xs text-red-600 mt-1">{errorsCreate.nombre.message}</p>
               )}
             </div>
 
-            <div>
-              <label htmlFor="serv-categoria" className="block text-sm font-medium text-gray-700 mb-1">
-                Categoría: <span className="text-red-500">*</span>
-              </label>
-              <Input
-                id="serv-categoria"
-                type="text"
-                placeholder="Ej. Resistencia, Fuerza, Cardio"
-                {...register("categoria", {
-                  required: "La categoría es obligatoria",
-                  minLength: {
-                    value: 3,
-                    message: "Debe tener al menos 3 caracteres",
-                  },
-                  maxLength: {
-                    value: 40,
-                    message: "No puede exceder 40 caracteres",
-                  },
-                })}
-              />
-              {errors.categoria && (
-                <p className="text-xs text-red-600 mt-1">{errors.categoria.message}</p>
-              )}
-            </div>
+            {specialties.length > 0 && (
+              <div>
+                <label htmlFor="serv-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
+                  Especialidad: <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="serv-especialidad"
+                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600 cursor-pointer"
+                  {...registerCreate("especialidadId", {
+                    required: "La especialidad es obligatoria",
+                  })}
+                >
+                  <option value="">Selecciona una especialidad</option>
+                  {specialties.map((spec) => (
+                    <option key={spec.id} value={spec.id}>
+                      {spec.nombre}
+                    </option>
+                  ))}
+                </select>
+                {errorsCreate.especialidadId && (
+                  <p className="text-xs text-red-600 mt-1">{errorsCreate.especialidadId.message}</p>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="serv-precio" className="block text-sm font-medium text-gray-700 mb-1">
-                  Precio ($): <span className="text-red-500">*</span>
+                  Precio base ($): <span className="text-red-500">*</span>
                 </label>
                 <Input
                   id="serv-precio"
                   type="number"
                   step="0.01"
                   placeholder="Ej. 15000"
-                  {...register("precio", {
+                  {...registerCreate("precio", {
                     required: "El precio es obligatorio",
                     min: {
-                      value: 1,
+                      value: 0.01,
                       message: "El precio debe ser mayor a 0",
                     },
                     max: {
-                      value: 1000000,
-                      message: "El precio no puede exceder 1,000,000",
+                      value: 99999999.99,
+                      message: "El precio excede el límite permitido",
                     },
                   })}
                 />
-                {errors.precio && (
-                  <p className="text-xs text-red-600 mt-1">{errors.precio.message}</p>
+                {errorsCreate.precio && (
+                  <p className="text-xs text-red-600 mt-1">{errorsCreate.precio.message}</p>
                 )}
               </div>
 
@@ -224,20 +368,20 @@ function Services() {
                   id="serv-duracion"
                   type="number"
                   placeholder="Ej. 60"
-                  {...register("duracion", {
+                  {...registerCreate("duracion", {
                     required: "La duración es obligatoria",
                     min: {
                       value: 15,
                       message: "La duración mínima es de 15 minutos",
                     },
                     max: {
-                      value: 240,
-                      message: "La duración máxima es de 240 minutos",
+                      value: 480,
+                      message: "La duración máxima es de 480 minutos",
                     },
                   })}
                 />
-                {errors.duracion && (
-                  <p className="text-xs text-red-600 mt-1">{errors.duracion.message}</p>
+                {errorsCreate.duracion && (
+                  <p className="text-xs text-red-600 mt-1">{errorsCreate.duracion.message}</p>
                 )}
               </div>
             </div>
@@ -251,20 +395,20 @@ function Services() {
                 rows={3}
                 placeholder="Describe los objetivos y detalles de la sesión..."
                 className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
-                {...register("descripcion", {
+                {...registerCreate("descripcion", {
                   required: "La descripción es obligatoria",
                   minLength: {
                     value: 10,
                     message: "La descripción debe tener al menos 10 caracteres",
                   },
                   maxLength: {
-                    value: 300,
-                    message: "La descripción no puede exceder 300 caracteres",
+                    value: 500,
+                    message: "La descripción no puede exceder 500 caracteres",
                   },
                 })}
               />
-              {errors.descripcion && (
-                <p className="text-xs text-red-600 mt-1">{errors.descripcion.message}</p>
+              {errorsCreate.descripcion && (
+                <p className="text-xs text-red-600 mt-1">{errorsCreate.descripcion.message}</p>
               )}
             </div>
 
@@ -272,31 +416,26 @@ function Services() {
             <div>
               <Controller
                 name="imagen"
-                control={control}
-                rules={{
-                  required: "La imagen ilustrativa del servicio es obligatoria",
-                }}
+                control={controlCreate}
                 render={({ field }) => (
                   <ImageUpload
                     id="create-service-image"
-                    label="Fotografía ilustrativa del servicio"
+                    label="Fotografía ilustrativa del servicio (opcional)"
                     value={field.value}
-                    maxSizeMB={5}
-                    onChange={(_file, previewUrl) => {
+                    maxSizeMB={2}
+                    onChange={(file, previewUrl) => {
+                      setCreateImageFile(file);
                       field.onChange(previewUrl);
                     }}
                   />
                 )}
               />
-              {errors.imagen && (
-                <p className="text-xs text-red-600 mt-1">{errors.imagen.message}</p>
-              )}
             </div>
 
-            {createError && (
+            {formError && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{createError}</AlertDescription>
+                <AlertDescription>{formError}</AlertDescription>
               </Alert>
             )}
 
@@ -309,6 +448,192 @@ function Services() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Dialog para Editar Servicio (Administrador) */}
+      <Dialog open={Boolean(editingService)} onOpenChange={(open) => {
+        if (!open) {
+          setEditingService(null);
+          setFormError(null);
+          setEditImageFile(null);
+        }
+      }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Editar Servicio</DialogTitle>
+            <DialogDescription>
+              Modifica la información del servicio. Al guardar se actualizará en la API.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editingService && (
+            <form onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-4 py-2" noValidate>
+              <div>
+                <label htmlFor="edit-serv-nombre" className="block text-sm font-medium text-gray-700 mb-1">
+                  Nombre del servicio: <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  id="edit-serv-nombre"
+                  type="text"
+                  placeholder="Ej. Entrenamiento Funcional"
+                  {...registerEdit("nombre", {
+                    required: "El nombre del servicio es obligatorio",
+                    minLength: {
+                      value: 3,
+                      message: "Debe tener al menos 3 caracteres",
+                    },
+                    maxLength: {
+                      value: 120,
+                      message: "No puede exceder 120 caracteres",
+                    },
+                  })}
+                />
+                {errorsEdit.nombre && (
+                  <p className="text-xs text-red-600 mt-1">{errorsEdit.nombre.message}</p>
+                )}
+              </div>
+
+              {specialties.length > 0 && (
+                <div>
+                  <label htmlFor="edit-serv-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
+                    Especialidad: <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    id="edit-serv-especialidad"
+                    className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600 cursor-pointer"
+                    {...registerEdit("especialidadId", {
+                      required: "La especialidad es obligatoria",
+                    })}
+                  >
+                    {specialties.map((spec) => (
+                      <option key={spec.id} value={spec.id}>
+                        {spec.nombre}
+                      </option>
+                    ))}
+                  </select>
+                  {errorsEdit.especialidadId && (
+                    <p className="text-xs text-red-600 mt-1">{errorsEdit.especialidadId.message}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="edit-serv-precio" className="block text-sm font-medium text-gray-700 mb-1">
+                    Precio base ($): <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="edit-serv-precio"
+                    type="number"
+                    step="0.01"
+                    placeholder="Ej. 15000"
+                    {...registerEdit("precio", {
+                      required: "El precio es obligatorio",
+                      min: {
+                        value: 0.01,
+                        message: "El precio debe ser mayor a 0",
+                      },
+                      max: {
+                        value: 99999999.99,
+                        message: "El precio excede el límite permitido",
+                      },
+                    })}
+                  />
+                  {errorsEdit.precio && (
+                    <p className="text-xs text-red-600 mt-1">{errorsEdit.precio.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="edit-serv-duracion" className="block text-sm font-medium text-gray-700 mb-1">
+                    Duración (minutos): <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="edit-serv-duracion"
+                    type="number"
+                    placeholder="Ej. 60"
+                    {...registerEdit("duracion", {
+                      required: "La duración es obligatoria",
+                      min: {
+                        value: 15,
+                        message: "La duración mínima es de 15 minutos",
+                      },
+                      max: {
+                        value: 480,
+                        message: "La duración máxima es de 480 minutos",
+                      },
+                    })}
+                  />
+                  {errorsEdit.duracion && (
+                    <p className="text-xs text-red-600 mt-1">{errorsEdit.duracion.message}</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="edit-serv-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
+                  Descripción: <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  id="edit-serv-descripcion"
+                  rows={3}
+                  placeholder="Describe los objetivos y detalles de la sesión..."
+                  className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                  {...registerEdit("descripcion", {
+                    required: "La descripción es obligatoria",
+                    minLength: {
+                      value: 10,
+                      message: "La descripción debe tener al menos 10 caracteres",
+                    },
+                    maxLength: {
+                      value: 500,
+                      message: "La descripción no puede exceder 500 caracteres",
+                    },
+                  })}
+                />
+                {errorsEdit.descripcion && (
+                  <p className="text-xs text-red-600 mt-1">{errorsEdit.descripcion.message}</p>
+                )}
+              </div>
+
+              {/* Componente reutilizable de carga de imagen */}
+              <div>
+                <Controller
+                  name="imagen"
+                  control={controlEdit}
+                  render={({ field }) => (
+                    <ImageUpload
+                      id="edit-service-image"
+                      label="Fotografía ilustrativa del servicio"
+                      value={field.value}
+                      maxSizeMB={2}
+                      onChange={(file, previewUrl) => {
+                        setEditImageFile(file);
+                        field.onChange(previewUrl);
+                      }}
+                    />
+                  )}
+                />
+              </div>
+
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+
+              <DialogFooter className="pt-4 border-t border-gray-100">
+                <Button type="button" variant="outline" onClick={() => setEditingService(null)} disabled={isSubmitting}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Actualizando..." : "Actualizar Servicio"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -328,24 +653,41 @@ function Services() {
               service.title ||
               "Servicio sin nombre";
             const description = service.descripcion || service.description;
-            const price = service.precio ?? service.price;
-            const duration = service.duracion ?? service.duration;
+            const price = service.precioBase ?? service.precio ?? service.price;
+            const duration = service.duracionMinutos ?? service.duracion ?? service.duration;
+            const category = service.especialidad?.nombre || service.categoria;
+
+            const isServiceActive = service.activo !== false;
+            const isTogglingThis = statusLoadingId === (service.id || service._id);
 
             return (
               <Card
                 key={service.id || service._id || index}
-                className="flex flex-col justify-between hover:shadow-md transition-shadow"
+                className={`flex flex-col justify-between hover:shadow-md transition-shadow ${
+                  !isServiceActive ? "opacity-75 bg-gray-50 border-dashed" : ""
+                }`}
               >
                 <CardHeader>
                   <div className="flex items-start justify-between gap-2">
                     <CardTitle className="text-lg">
                       {title}
                     </CardTitle>
-                    {service.categoria && (
-                      <Badge variant="info" className="shrink-0">
-                        {service.categoria}
-                      </Badge>
-                    )}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isServiceActive ? (
+                        <Badge variant="success" className="text-[10px]">
+                          Activo
+                        </Badge>
+                      ) : (
+                        <Badge variant="destructive" className="text-[10px]">
+                          Inactivo
+                        </Badge>
+                      )}
+                      {category && (
+                        <Badge variant="info">
+                          {category}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
                 </CardHeader>
 
@@ -382,26 +724,67 @@ function Services() {
                   </div>
                 </CardContent>
 
-                <CardFooter className="pt-2 border-t border-gray-100 flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => setSelectedService(service)}
-                  >
-                    <Eye className="w-4 h-4 mr-1.5" />
-                    Vista rápida
-                  </Button>
-                  <Button
-                    asChild
-                    size="sm"
-                    className="flex-1"
-                  >
-                    <Link to={`/services/${service.id || service._id || index + 1}`}>
-                      <ExternalLink className="w-4 h-4 mr-1.5" />
-                      Detalle
-                    </Link>
-                  </Button>
+                <CardFooter className="pt-2 border-t border-gray-100 flex flex-col gap-2">
+                  <div className="flex w-full gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => setSelectedService(service)}
+                    >
+                      <Eye className="w-4 h-4 mr-1.5" />
+                      Vista rápida
+                    </Button>
+                    <Button
+                      asChild
+                      size="sm"
+                      className="flex-1"
+                    >
+                      <Link to={`/services/${service.id || service._id || index + 1}`}>
+                        <ExternalLink className="w-4 h-4 mr-1.5" />
+                        Detalle
+                      </Link>
+                    </Button>
+                  </div>
+
+                  {isAdmin && (
+                    <div className="flex w-full gap-2 pt-1 border-t border-gray-100">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="flex-1 text-xs"
+                        onClick={() => handleOpenEdit(service)}
+                      >
+                        <Pencil className="w-3.5 h-3.5 mr-1" />
+                        Editar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={isServiceActive ? "outline" : "default"}
+                        size="sm"
+                        className={`flex-1 text-xs ${
+                          isServiceActive
+                            ? "text-red-600 border-red-200 hover:bg-red-50"
+                            : "bg-green-600 hover:bg-green-700 text-white"
+                        }`}
+                        disabled={isTogglingThis}
+                        onClick={(e) => handleToggleStatus(service, e)}
+                      >
+                        {isServiceActive ? (
+                          <>
+                            <PowerOff className="w-3.5 h-3.5 mr-1" />
+                            {isTogglingThis ? "Cambiando..." : "Desactivar"}
+                          </>
+                        ) : (
+                          <>
+                            <Power className="w-3.5 h-3.5 mr-1" />
+                            {isTogglingThis ? "Cambiando..." : "Activar"}
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  )}
                 </CardFooter>
               </Card>
             );
@@ -452,14 +835,14 @@ function Services() {
                 <div className="bg-gray-50 p-3 rounded-lg border border-gray-100">
                   <span className="text-xs text-gray-500 block">Precio por sesión</span>
                   <span className="text-lg font-bold text-indigo-600">
-                    ${Number(selectedService.precio ?? selectedService.price ?? 0).toLocaleString()}
+                    ${Number(selectedService.precioBase ?? selectedService.precio ?? selectedService.price ?? 0).toLocaleString()}
                   </span>
                 </div>
 
                 <div className="bg-gray-50 p-3 rounded-lg border border-gray-100">
                   <span className="text-xs text-gray-500 block">Duración estimada</span>
                   <span className="text-lg font-semibold text-gray-800">
-                    {selectedService.duracion ?? selectedService.duration ?? "--"} min
+                    {selectedService.duracionMinutos ?? selectedService.duracion ?? selectedService.duration ?? "--"} min
                   </span>
                 </div>
               </div>
@@ -469,14 +852,12 @@ function Services() {
                 <ImageUpload
                   id={`service-image-${selectedService.id || "preview"}`}
                   label="Fotografía ilustrativa del servicio"
-                  value={selectedService.imagenUrl || selectedService.image || null}
-                  onChange={(file, previewUrl) => {
-                    // Guarda o actualiza la vista previa localmente para el servicio seleccionado
-                    setSelectedService((prev) => ({
-                      ...prev,
-                      imagenUrl: previewUrl,
-                    }));
-                  }}
+                  value={
+                    selectedService.imagen
+                      ? `http://localhost:3000/images/download/${selectedService.imagen}`
+                      : selectedService.imagenUrl || selectedService.image || null
+                  }
+                  disabled={true}
                 />
               </div>
             </div>

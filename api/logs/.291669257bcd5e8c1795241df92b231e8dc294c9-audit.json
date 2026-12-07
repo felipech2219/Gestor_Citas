@@ -19,6 +19,11 @@
             "date": 1796450552142,
             "name": "logs\\2026-12-05-app.log",
             "hash": "2b0e70cfa923bc3108d9b49e79e83b3e641aea7ba3e4c64ecd9fad5348451bd1"
+        },
+        {
+            "date": 1796672672209,
+            "name": "logs\\2026-12-07-app.log",
+            "hash": "c1132655d940178b724f3f1ef5cef81970d2ed217754e3e775a9c3178589addc"
         }
     ],
     "hashType": "sha256"

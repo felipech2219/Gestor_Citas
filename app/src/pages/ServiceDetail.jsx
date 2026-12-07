@@ -104,7 +104,7 @@ function ServiceDetail() {
                   <div>
                     <span className="text-xs text-gray-500 block">Precio por sesión</span>
                     <span className="text-2xl font-bold text-indigo-600">
-                      ${Number(service.precio ?? service.price ?? 0).toLocaleString()}
+                      ${Number(service.precioBase ?? service.precio ?? service.price ?? 0).toLocaleString()}
                     </span>
                   </div>
                   <DollarSign className="w-8 h-8 text-indigo-200" />
@@ -114,7 +114,7 @@ function ServiceDetail() {
                   <div>
                     <span className="text-xs text-gray-500 block">Duración de la sesión</span>
                     <span className="text-2xl font-bold text-gray-800">
-                      {service.duracion ?? service.duration ?? "--"} min
+                      {service.duracionMinutos ?? service.duracion ?? service.duration ?? "--"} min
                     </span>
                   </div>
                   <Clock className="w-8 h-8 text-gray-300" />
@@ -125,10 +125,12 @@ function ServiceDetail() {
                 <ImageUpload
                   id={`service-image-${id}`}
                   label="Fotografía ilustrativa del servicio"
-                  value={service.imagenUrl || service.image || null}
-                  onChange={(_file, previewUrl) => {
-                    setService((prev) => ({ ...prev, imagenUrl: previewUrl }));
-                  }}
+                  value={
+                    service.imagen
+                      ? `http://localhost:3000/images/download/${service.imagen}`
+                      : service.imagenUrl || service.image || null
+                  }
+                  disabled={true}
                 />
               </div>
             </CardContent>
