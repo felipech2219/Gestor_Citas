@@ -180,15 +180,6 @@ function Extras() {
       setStatusLoadingId(null);
     }
   };
-      reset();
-      setIsCreateOpen(false);
-      fetchExtras();
-    } catch (err) {
-      setCreateError(err.message || "Error al guardar el servicio adicional");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   return (
     <section className="w-full">
