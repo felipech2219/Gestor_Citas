@@ -40,7 +40,7 @@ function AppContent() {
           { path: "/schedule-agenda", nombre: "Agenda General" },
         ]
       : []),
-    ...(hasRole(["Entrenador"])
+    ...(hasRole(["Entrenador", "Empleado"])
       ? [
           { path: "/appointments", nombre: "Mis Citas" },
           { path: "/schedule-agenda", nombre: "Mi Agenda" },
@@ -90,11 +90,11 @@ function AppContent() {
           }
         />
 
-        {/* Rutas Protegidas por Rol: Agenda (Administrador y Entrenador) */}
+        {/* Agenda general para administración y agenda personal para entrenadores */}
         <Route
           path="/schedule-agenda"
           element={
-            <RoleRoute allowedRoles={["Administrador", "Entrenador"]}>
+            <RoleRoute allowedRoles={["Administrador", "Entrenador", "Empleado"]}>
               <TrainerSchedule />
             </RoleRoute>
           }

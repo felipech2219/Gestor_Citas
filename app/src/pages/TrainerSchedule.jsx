@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useAuth } from "../auth/useAuth";
 import { getEmployees } from "../services/employeesService";
 import { getSchedules } from "../services/schedulesService";
 import { getRestrictions } from "../services/restrictionsService";
@@ -13,17 +14,46 @@ import {
   CalendarCheck2,
   User,
   Filter,
+  CheckCircle2,
 } from "lucide-react";
 
+function getDayNumber(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  const weekDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return weekDay === 0 ? 7 : weekDay;
+}
+
+function getTimeSlots(start, end) {
+  if (!start || !end) return [];
+  const [startHour, startMinute] = start.substring(0, 5).split(":").map(Number);
+  const [endHour, endMinute] = end.substring(0, 5).split(":").map(Number);
+  const slots = [];
+  for (let minute = startHour * 60 + startMinute; minute < endHour * 60 + endMinute; minute += 15) {
+    slots.push(`${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`);
+  }
+  return slots;
+}
+
+function addMinutes(time, duration) {
+  const [hours, minutes] = time.split(":").map(Number);
+  const total = hours * 60 + minutes + duration;
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
 function TrainerSchedule() {
+  const { user, hasRole } = useAuth();
+  const isTrainer = hasRole(["Entrenador", "Empleado"]);
   const [searchParams] = useSearchParams();
   const initialEmployeeId = searchParams.get("employeeId") || "all";
+  const today = new Date();
+  const initialDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   const [employees, setEmployees] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [restrictions, setRestrictions] = useState([]);
   const [appointments, setAppointments] = useState([]);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(initialEmployeeId);
+  const [selectedDate, setSelectedDate] = useState(initialDate);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -58,9 +88,16 @@ function TrainerSchedule() {
     };
   }, []);
 
+  const ownEmployee = employees.find((employee) =>
+    String(employee.usuarioId || employee.usuario?.id || "") === String(user?.id || "")
+  );
+  const effectiveEmployeeId = isTrainer
+    ? String(ownEmployee?.id || user?.empleadoId || user?.empleado?.id || "__none__")
+    : selectedEmployeeId;
+
   // Filtrado por entrenador seleccionado
   const filterByEmployee = (list) => {
-    if (selectedEmployeeId === "all") return list;
+    if (effectiveEmployeeId === "all") return list;
     return list.filter((item) => {
       const empId =
         item.empleadoId ||
@@ -68,13 +105,28 @@ function TrainerSchedule() {
         item.empleado?.id ||
         item.employeeId ||
         item.entrenadorId;
-      return String(empId) === String(selectedEmployeeId);
+      return String(empId) === String(effectiveEmployeeId);
     });
   };
 
-  const filteredSchedules = filterByEmployee(schedules);
-  const filteredRestrictions = filterByEmployee(restrictions);
-  const filteredAppointments = filterByEmployee(appointments);
+  const filteredSchedules = schedules.filter((item) => {
+    const scheduleEmployeeId = item.empleadoId || item.empleado?.id || item.employeeId;
+    return effectiveEmployeeId === "all" || scheduleEmployeeId == null || String(scheduleEmployeeId) === String(effectiveEmployeeId);
+  }).filter((item) => {
+    const dayNumber = item.diaSemana?.numeroOrden ?? item.diaSemanaId;
+    return dayNumber == null || Number(dayNumber) === getDayNumber(selectedDate);
+  });
+  const filteredRestrictions = restrictions.filter((item) => {
+    const restrictionEmployeeId = item.empleadoId || item.empleado?.id || item.employeeId;
+    return effectiveEmployeeId === "all" || restrictionEmployeeId == null || String(restrictionEmployeeId) === String(effectiveEmployeeId);
+  }).filter((item) => {
+    const restrictionDate = item.fecha || item.date;
+    return !restrictionDate || restrictionDate.substring(0, 10) === selectedDate;
+  });
+  const filteredAppointments = filterByEmployee(appointments).filter((item) => {
+    const appointmentDate = item.fecha || item.date;
+    return appointmentDate && appointmentDate.substring(0, 10) === selectedDate;
+  });
 
   const getEmployeeName = (empId) => {
     const found = employees.find((e) => String(e.id || e._id) === String(empId));
@@ -84,20 +136,69 @@ function TrainerSchedule() {
       .join(" ");
   };
 
+  const availability = useMemo(() => {
+    const trainers = effectiveEmployeeId === "all"
+      ? employees
+      : employees.filter((employee) => String(employee.id || employee._id) === String(effectiveEmployeeId));
+    return trainers.flatMap((employee) => {
+      const employeeId = employee.id || employee._id;
+      const employeeSchedules = filteredSchedules.filter((schedule) => {
+        const scheduleEmployeeId = schedule.empleadoId || schedule.empleado?.id || schedule.employeeId;
+        return scheduleEmployeeId == null || String(scheduleEmployeeId) === String(employeeId);
+      });
+      return employeeSchedules.flatMap((schedule) => {
+        const slots = getTimeSlots(schedule.horaInicio || schedule.hora_inicio, schedule.horaFin || schedule.hora_fin);
+        const restrictionsForEmployee = filteredRestrictions.filter((restriction) => {
+          if (restriction.activo === false) return false;
+          const restrictionEmployeeId = restriction.empleadoId || restriction.empleado?.id || restriction.employeeId;
+          return restrictionEmployeeId == null || String(restrictionEmployeeId) === String(employeeId);
+        });
+        const appointmentsForEmployee = filteredAppointments.filter((appointment) => {
+          if (appointment.estadoCita?.bloqueaDisponibilidad === false || appointment.estadoCita?.nombre === "Cancelada") return false;
+          const appointmentEmployeeId = appointment.empleadoId || appointment.empleado?.id || appointment.employeeId;
+          return String(appointmentEmployeeId) === String(employeeId);
+        });
+        const blocked = slots.filter((slot) => {
+          const end = addMinutes(slot, 15);
+          const blockedByRestriction = restrictionsForEmployee.some((restriction) => {
+            if (restriction.todoElDia) return true;
+            const start = restriction.horaInicio || restriction.hora_inicio;
+            const finish = restriction.horaFin || restriction.hora_fin;
+            return start && finish && slot < finish.substring(0, 5) && end > start.substring(0, 5);
+          });
+          const blockedByAppointment = appointmentsForEmployee.some((appointment) => {
+            const start = (appointment.horaInicio || appointment.hora || "").substring(0, 5);
+            const finish = (appointment.horaFin || "").substring(0, 5) || addMinutes(start, Number(appointment.duracionMinutos) || 30);
+            return start && slot < finish && end > start;
+          });
+          return blockedByRestriction || blockedByAppointment;
+        });
+        return [{ employeeId, employeeName: getEmployeeName(employeeId), slots, blocked }];
+      });
+    });
+  }, [employees, effectiveEmployeeId, selectedDate, filteredSchedules, filteredRestrictions, filteredAppointments]);
+
+  const sortedAppointments = [...filteredAppointments].sort((left, right) =>
+    String(left.horaInicio || left.hora || "").localeCompare(String(right.horaInicio || right.hora || ""))
+  );
+
   return (
     <section className="w-full space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
-            Agenda del Entrenador
+            Agenda General
           </h1>
           <p className="text-gray-600 mt-1">
             Modo consulta consolidado de turnos de disponibilidad, restricciones y citas programadas.
           </p>
         </div>
 
-        {/* Filtro por entrenador */}
-        {employees.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="schedule-date" className="text-xs font-medium text-gray-600">Fecha:</label>
+          <input id="schedule-date" type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="text-sm border border-gray-200 rounded px-2 py-1" />
+          {/* Filtro por entrenador */}
+          {!isTrainer && employees.length > 0 && (
           <div className="flex items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-xs">
             <Filter className="w-4 h-4 text-indigo-600 shrink-0" />
             <label htmlFor="trainer-select" className="text-xs font-medium text-gray-600">
@@ -119,20 +220,24 @@ function TrainerSchedule() {
               ))}
             </select>
           </div>
-        )}
+          )}
+        </div>
       </div>
 
       <DataStatus
         loading={loading}
         error={error}
-        empty={
-          schedules.length === 0 &&
-          restrictions.length === 0 &&
-          appointments.length === 0
-        }
+        empty={employees.length === 0 && schedules.length === 0 && restrictions.length === 0 && appointments.length === 0}
         loadingMessage="Cargando agenda del entrenador..."
         emptyMessage="No se encontró información de horarios, restricciones ni citas registradas."
       >
+        <div className="space-y-6">
+          <Card>
+            <CardHeader className="bg-green-50/50 border-b border-green-100 rounded-t-xl"><CardTitle className="text-base font-semibold text-green-900 flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-green-600" />Disponibilidad para {selectedDate}</CardTitle></CardHeader>
+            <CardContent className="p-4 space-y-3">
+              {availability.length === 0 ? <p className="text-sm text-gray-500">No hay horarios configurados para esta fecha.</p> : availability.map((entry, index) => <div key={`${entry.employeeId}-${index}`} className="border rounded-lg p-3"><p className="font-medium text-sm mb-2">{entry.employeeName}</p><div className="flex flex-wrap gap-2">{entry.slots.map((slot) => <span key={`${entry.employeeId}-${index}-${slot}`} className={`text-xs px-2 py-1 rounded ${entry.blocked.includes(slot) ? "bg-gray-100 text-gray-400 line-through" : "bg-green-100 text-green-800"}`}>{slot}–{addMinutes(slot, 15)} {entry.blocked.includes(slot) ? "Ocupado" : "Disponible"}</span>)}</div></div>)}
+            </CardContent>
+          </Card>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Columna 1: Horarios de Disponibilidad */}
           <Card className="flex flex-col">
@@ -253,7 +358,7 @@ function TrainerSchedule() {
                   No hay citas registradas en el sistema actualmente.
                 </div>
               ) : (
-                filteredAppointments.map((item, idx) => {
+                  sortedAppointments.map((item, idx) => {
                   const clientName =
                     item.cliente?.nombre ||
                     item.clienteNombre ||
@@ -288,7 +393,7 @@ function TrainerSchedule() {
                       {(item.fecha || item.date) && (
                         <p className="text-xs text-gray-600 flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-gray-400" />
-                          {item.fecha || item.date} | {item.hora || item.horaInicio || "--:--"}
+                          {item.fecha || item.date} | {item.horaInicio || item.hora || "--:--"} - {item.horaFin || "--:--"}
                         </p>
                       )}
                       {empName && (
@@ -303,6 +408,7 @@ function TrainerSchedule() {
               )}
             </CardContent>
           </Card>
+        </div>
         </div>
       </DataStatus>
     </section>
