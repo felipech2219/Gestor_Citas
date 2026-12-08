@@ -52,3 +52,22 @@ export async function changeAppointmentStatus(id, estadoCitaId) {
   );
 }
 
+export async function checkAppointmentAvailability(availabilityData) {
+  return await postResource(
+    "/citas/disponibilidad",
+    availabilityData,
+    "/appointments/availability",
+    "Error al verificar disponibilidad"
+  );
+}
+
+export async function getEmployeeSchedule(empleadoId, fecha) {
+  return await getResource(
+    `/citas/agenda-empleado/${empleadoId}?fecha=${fecha}`,
+    `/appointments/employee-schedule/${empleadoId}?date=${fecha}`,
+    "Error al obtener la agenda del empleado"
+  );
+}
+
+
+

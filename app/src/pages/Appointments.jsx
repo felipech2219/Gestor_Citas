@@ -7,12 +7,16 @@ import {
   updateAppointment,
   cancelAppointment,
   changeAppointmentStatus,
+  checkAppointmentAvailability,
+  getEmployeeSchedule,
 } from "../services/appointmentsService";
 import { getServices } from "../services/servicesService";
 import { getExtras } from "../services/extrasService";
 import { getEmployees } from "../services/employeesService";
 import { getClients } from "../services/clientsService";
 import { getAppointmentStatuses } from "../services/appointmentStatusesService";
+import { getSchedules } from "../services/schedulesService";
+import { getRestrictions } from "../services/restrictionsService";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
@@ -58,6 +62,33 @@ function calculateEndTime(startTime, durationMinutes) {
   return `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
 }
 
+// Obtener día de la semana (1 = Lunes ... 7 = Domingo) de forma agnóstica a zona horaria
+function getWeekDayNumber(dateStr) {
+  if (!dateStr) return null;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d));
+  const day = utcDate.getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
+// Genera slots de tiempo cada 30 minutos entre start y end
+function generateTimeSlots(startHHmm, endHHmm) {
+  const slots = [];
+  if (!startHHmm || !endHHmm) return slots;
+  const [sh, sm] = startHHmm.split(":").map(Number);
+  const [eh, em] = endHHmm.split(":").map(Number);
+  let cur = sh * 60 + sm;
+  const end = eh * 60 + em;
+
+  while (cur < end) {
+    const h = Math.floor(cur / 60);
+    const m = cur % 60;
+    slots.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+    cur += 30;
+  }
+  return slots;
+}
+
 function Appointments() {
   const { user, hasRole } = useAuth();
   const isAdmin = hasRole(["Administrador"]);
@@ -69,6 +100,8 @@ function Appointments() {
   const [employees, setEmployees] = useState([]);
   const [clients, setClients] = useState([]);
   const [statuses, setStatuses] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+  const [restrictions, setRestrictions] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -117,11 +150,15 @@ function Appointments() {
 
   // Watchers para Crear
   const createServicioId = watchCreate("servicioId");
+  const createEmpleadoId = watchCreate("empleadoId");
+  const createFecha = watchCreate("fecha");
   const createAdicionales = watchCreate("adicionales") || [];
   const createHoraInicio = watchCreate("horaInicio");
 
   // Watchers para Editar
   const editServicioId = watchEdit("servicioId");
+  const editEmpleadoId = watchEdit("empleadoId");
+  const editFecha = watchEdit("fecha");
   const editAdicionales = watchEdit("adicionales") || [];
   const editHoraInicio = watchEdit("horaInicio");
 
@@ -203,16 +240,111 @@ function Appointments() {
     return { totalCost: cost, totalDuration: duration };
   }, [selectedServiceObj, selectedExtrasObjs]);
 
+  // Helper de cálculo de disponibilidad basado en horarios de atención, restricciones y citas de la API
+  const computeAvailableSlots = useCallback(
+    (fecha, empleadoId, duracionMinutos, excludeCitaId = null) => {
+      if (!fecha || !empleadoId || !duracionMinutos) return [];
+
+      const dayNum = getWeekDayNumber(fecha);
+      // 1. Filtrar horarios de atención activos para este día de la semana
+      const daySchedules = schedules.filter((s) => {
+        const dId = s.diaSemana?.numeroOrden ?? s.diaSemanaId;
+        const isActive = s.activo !== false;
+        return isActive && Number(dId) === Number(dayNum);
+      });
+
+      if (daySchedules.length === 0) {
+        return [];
+      }
+
+      // 2. Filtrar restricciones activas que apliquen (generales o específicas del entrenador)
+      const dateRestrictions = restrictions.filter((r) => {
+        const rFecha = r.fecha ? r.fecha.split("T")[0] : "";
+        const isActive = r.activo !== false;
+        const matchesDate = rFecha === fecha;
+        const matchesEmp = !r.empleadoId || Number(r.empleadoId) === Number(empleadoId);
+        return isActive && matchesDate && matchesEmp;
+      });
+
+      // Si hay una restricción de todo el día, no hay disponibilidad
+      if (dateRestrictions.some((r) => r.todoElDia)) {
+        return [];
+      }
+
+      // 3. Filtrar citas existentes del empleado en esa fecha que bloqueen disponibilidad
+      const dateAppointments = appointments.filter((apt) => {
+        const aptId = apt.id || apt._id;
+        if (excludeCitaId && Number(aptId) === Number(excludeCitaId)) return false;
+        const aptEmpId = apt.empleadoId || apt.empleado?.id;
+        const aptFecha = apt.fecha ? apt.fecha.split("T")[0] : "";
+        const bloquea = apt.estadoCita?.bloqueaDisponibilidad !== false && apt.estadoCita?.nombre !== "Cancelada";
+        return Number(aptEmpId) === Number(empleadoId) && aptFecha === fecha && bloquea;
+      });
+
+      // 4. Evaluar cada slot posible según los rangos de atención del establecimiento
+      const validSlots = [];
+
+      daySchedules.forEach((sch) => {
+        const startH = sch.horaInicio?.substring(0, 5) || "08:00";
+        const endH = sch.horaFin?.substring(0, 5) || "18:00";
+        const candidateSlots = generateTimeSlots(startH, endH);
+
+        candidateSlots.forEach((slotStart) => {
+          const slotEnd = calculateEndTime(slotStart, duracionMinutos);
+          if (!slotEnd) return;
+
+          // Validar que no sobrepase el cierre del horario de atención
+          if (slotEnd > endH) return;
+
+          // Validar contra restricciones
+          const overlapsRestriction = dateRestrictions.some((restr) => {
+            if (!restr.horaInicio || !restr.horaFin) return false;
+            const rStart = restr.horaInicio.substring(0, 5);
+            const rEnd = restr.horaFin.substring(0, 5);
+            return slotStart < rEnd && slotEnd > rStart;
+          });
+          if (overlapsRestriction) return;
+
+          // Validar contra citas existentes del entrenador
+          const overlapsAppointment = dateAppointments.some((apt) => {
+            const aStart = (apt.horaInicio || "").substring(0, 5);
+            const aEnd = (apt.horaFin || "").substring(0, 5);
+            return slotStart < aEnd && slotEnd > aStart;
+          });
+          if (overlapsAppointment) return;
+
+          validSlots.push(slotStart);
+        });
+      });
+
+      return Array.from(new Set(validSlots)).sort();
+    },
+    [schedules, restrictions, appointments]
+  );
+
+  // Slots disponibles para el formulario Crear
+  const createAvailableSlots = useMemo(() => {
+    return computeAvailableSlots(createFecha, createEmpleadoId, createDuration);
+  }, [computeAvailableSlots, createFecha, createEmpleadoId, createDuration]);
+
+  // Slots disponibles para el formulario Editar
+  const editAvailableSlots = useMemo(() => {
+    const aptId = editingAppointment?.id || editingAppointment?._id;
+    return computeAvailableSlots(editFecha, editEmpleadoId, editDuration, aptId);
+  }, [computeAvailableSlots, editFecha, editEmpleadoId, editDuration, editingAppointment]);
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const [appRes, servRes, extRes, empRes, cliRes, statusRes] = await Promise.all([
+      const [appRes, servRes, extRes, empRes, cliRes, statusRes, schedRes, restrRes] = await Promise.all([
         getAppointments().catch(() => []),
         getServices().catch(() => []),
         getExtras().catch(() => []),
         getEmployees().catch(() => []),
         getClients().catch(() => []),
         getAppointmentStatuses().catch(() => []),
+        getSchedules().catch(() => []),
+        getRestrictions().catch(() => []),
       ]);
 
       setAppointments(Array.isArray(appRes) ? appRes : appRes?.data || []);
@@ -221,6 +353,8 @@ function Appointments() {
       setEmployees(Array.isArray(empRes) ? empRes : empRes?.data || []);
       setClients(Array.isArray(cliRes) ? cliRes : cliRes?.data || []);
       setStatuses(Array.isArray(statusRes) ? statusRes : statusRes?.data || []);
+      setSchedules(Array.isArray(schedRes) ? schedRes : schedRes?.data || []);
+      setRestrictions(Array.isArray(restrRes) ? restrRes : restrRes?.data || []);
       setError(null);
     } catch (err) {
       setError(err.message || "Error al cargar las citas");
@@ -238,6 +372,24 @@ function Appointments() {
     setFormError(null);
 
     try {
+      const targetDuration = createDuration || 60;
+      const calculatedEnd = createHoraFin || calculateEndTime(data.horaInicio, targetDuration);
+
+      // 1. Validar disponibilidad con endpoint de la API
+      const availCheck = await checkAppointmentAvailability({
+        empleadoId: Number(data.empleadoId),
+        servicioId: Number(data.servicioId),
+        fecha: data.fecha,
+        horaInicio: data.horaInicio,
+        horaFin: calculatedEnd,
+      });
+
+      if (availCheck && availCheck.disponible === false) {
+        setFormError(availCheck.motivo || "El horario seleccionado no se encuentra disponible");
+        setIsSubmitting(false);
+        return;
+      }
+
       const selectedClient = clients.find(
         (c) => String(c.id || c._id) === String(data.clienteId)
       );
@@ -260,8 +412,8 @@ function Appointments() {
         creadoPorUsuarioId: creatorId,
         fecha: data.fecha,
         horaInicio: data.horaInicio,
-        horaFin: createHoraFin || calculateEndTime(data.horaInicio, createDuration || 60),
-        duracionMinutos: createDuration || 60,
+        horaFin: calculatedEnd,
+        duracionMinutos: targetDuration,
         precioServicio: Number(createServiceObj?.precioBase ?? createServiceObj?.precio ?? createServiceObj?.price ?? 0),
         costoAdicionales: createCost - Number(createServiceObj?.precioBase ?? createServiceObj?.precio ?? createServiceObj?.price ?? 0),
         costoTotal: createCost,
@@ -316,11 +468,27 @@ function Appointments() {
 
     try {
       const targetId = editingAppointment.id || editingAppointment._id;
-      const rawAdicionales = Array.isArray(data.adicionales) ? data.adicionales : [data.adicionales].filter(Boolean);
-      const adicionalIds = rawAdicionales.map(Number).filter((n) => !isNaN(n));
-
       const durMin = editDuration || editingAppointment.duracionMinutos || 60;
       const hFin = editHoraFin || calculateEndTime(data.horaInicio, durMin);
+
+      // 1. Validar disponibilidad con endpoint de la API excluyendo la cita actual
+      const availCheck = await checkAppointmentAvailability({
+        empleadoId: Number(data.empleadoId),
+        servicioId: Number(data.servicioId),
+        fecha: data.fecha,
+        horaInicio: data.horaInicio,
+        horaFin: hFin,
+        citaIdExcluir: Number(targetId),
+      });
+
+      if (availCheck && availCheck.disponible === false) {
+        setFormError(availCheck.motivo || "El horario seleccionado no se encuentra disponible");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const rawAdicionales = Array.isArray(data.adicionales) ? data.adicionales : [data.adicionales].filter(Boolean);
+      const adicionalIds = rawAdicionales.map(Number).filter((n) => !isNaN(n));
 
       const payload = {
         clienteId: Number(data.clienteId),
@@ -555,7 +723,7 @@ function Appointments() {
               )}
             </div>
 
-            {/* Fecha y Hora */}
+            {/* Fecha y Hora con selector de horarios disponibles */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="create-cita-fecha" className="block text-sm font-medium text-gray-700 mb-1">
@@ -575,15 +743,39 @@ function Appointments() {
 
               <div>
                 <label htmlFor="create-cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
-                  Hora de inicio: <span className="text-red-500">*</span>
+                  Hora de inicio (Disponible): <span className="text-red-500">*</span>
                 </label>
-                <Input
-                  id="create-cita-hora"
-                  type="time"
-                  {...registerCreate("horaInicio", {
-                    required: "La hora de inicio es obligatoria",
-                  })}
-                />
+                {createFecha && createEmpleadoId ? (
+                  createAvailableSlots.length > 0 ? (
+                    <select
+                      id="create-cita-hora"
+                      className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                      {...registerCreate("horaInicio", {
+                        required: "Selecciona un horario disponible",
+                      })}
+                    >
+                      <option value="">-- Seleccionar horario --</option>
+                      {createAvailableSlots.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot} (hasta {calculateEndTime(slot, createDuration || 60)})
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <div className="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200">
+                      No hay horarios disponibles para esta fecha/entrenador (fuera de horario o restricción activa).
+                    </div>
+                  )
+                ) : (
+                  <Input
+                    id="create-cita-hora"
+                    type="time"
+                    placeholder="Elige fecha y entrenador"
+                    {...registerCreate("horaInicio", {
+                      required: "La hora de inicio es obligatoria",
+                    })}
+                  />
+                )}
                 {errorsCreate.horaInicio && (
                   <p className="text-xs text-red-600 mt-1">{errorsCreate.horaInicio.message}</p>
                 )}
@@ -784,15 +976,38 @@ function Appointments() {
 
                 <div>
                   <label htmlFor="edit-cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
-                    Hora de inicio: <span className="text-red-500">*</span>
+                    Hora de inicio (Disponible): <span className="text-red-500">*</span>
                   </label>
-                  <Input
-                    id="edit-cita-hora"
-                    type="time"
-                    {...registerEdit("horaInicio", {
-                      required: "La hora de inicio es obligatoria",
-                    })}
-                  />
+                  {editFecha && editEmpleadoId ? (
+                    editAvailableSlots.length > 0 ? (
+                      <select
+                        id="edit-cita-hora"
+                        className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                        {...registerEdit("horaInicio", {
+                          required: "Selecciona un horario disponible",
+                        })}
+                      >
+                        <option value="">-- Seleccionar horario --</option>
+                        {editAvailableSlots.map((slot) => (
+                          <option key={slot} value={slot}>
+                            {slot} (hasta {calculateEndTime(slot, editDuration || 60)})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200">
+                        No hay horarios disponibles para esta fecha/entrenador (fuera de horario o restricción activa).
+                      </div>
+                    )
+                  ) : (
+                    <Input
+                      id="edit-cita-hora"
+                      type="time"
+                      {...registerEdit("horaInicio", {
+                        required: "La hora de inicio es obligatoria",
+                      })}
+                    />
+                  )}
                   {errorsEdit.horaInicio && (
                     <p className="text-xs text-red-600 mt-1">{errorsEdit.horaInicio.message}</p>
                   )}
