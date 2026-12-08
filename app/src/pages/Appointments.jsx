@@ -1,17 +1,25 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "../auth/useAuth";
-import { getAppointments, createAppointment } from "../services/appointmentsService";
+import {
+  getAppointments,
+  createAppointment,
+  updateAppointment,
+  cancelAppointment,
+  changeAppointmentStatus,
+} from "../services/appointmentsService";
 import { getServices } from "../services/servicesService";
 import { getExtras } from "../services/extrasService";
 import { getEmployees } from "../services/employeesService";
 import { getClients } from "../services/clientsService";
+import { getAppointmentStatuses } from "../services/appointmentStatusesService";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
   CardHeader,
   CardTitle,
   CardContent,
+  CardFooter,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -34,50 +42,142 @@ import {
   Dumbbell,
   CheckCircle2,
   AlertCircle,
+  Eye,
+  Pencil,
+  XCircle,
+  RefreshCw,
 } from "lucide-react";
 
+// Función utilitaria para sumar minutos a una hora HH:mm
+function calculateEndTime(startTime, durationMinutes) {
+  if (!startTime || !durationMinutes) return "";
+  const [hours, minutes] = startTime.split(":").map(Number);
+  const totalMin = hours * 60 + minutes + Number(durationMinutes);
+  const endH = Math.floor(totalMin / 60) % 24;
+  const endM = totalMin % 60;
+  return `${String(endH).padStart(2, "0")}:${String(endM).padStart(2, "0")}`;
+}
+
 function Appointments() {
-  const { hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
+  const isAdmin = hasRole(["Administrador"]);
+  const canManage = hasRole(["Administrador", "Cliente", "Entrenador"]);
+
   const [appointments, setAppointments] = useState([]);
   const [services, setServices] = useState([]);
   const [extras, setExtras] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [clients, setClients] = useState([]);
+  const [statuses, setStatuses] = useState([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  // Modales
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [createError, setCreateError] = useState(null);
-  const [createdNotification, setCreatedNotification] = useState(null);
+  const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [editingAppointment, setEditingAppointment] = useState(null);
+  const [cancelingAppointment, setCancelingAppointment] = useState(null);
+  const [statusAppointment, setStatusAppointment] = useState(null);
+
+  // Estados de retroalimentación
+  const [cancelReason, setCancelReason] = useState("");
+  const [newStatusId, setNewStatusId] = useState("");
+  const [formError, setFormError] = useState(null);
+  const [notification, setNotification] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Formulario Crear
   const {
-    register,
-    handleSubmit,
-    watch,
-    reset,
-    formState: { errors },
+    register: registerCreate,
+    handleSubmit: handleSubmitCreate,
+    watch: watchCreate,
+    reset: resetCreate,
+    formState: { errors: errorsCreate },
   } = useForm({
     defaultValues: {
       clienteId: "",
-      clienteNombreManual: "",
       servicioId: "",
       empleadoId: "",
       fecha: "",
-      hora: "",
+      horaInicio: "",
+      observaciones: "",
       adicionales: [],
     },
   });
 
-  const selectedServicioId = watch("servicioId");
-  const selectedAdicionales = watch("adicionales") || [];
+  // Formulario Editar
+  const {
+    register: registerEdit,
+    handleSubmit: handleSubmitEdit,
+    watch: watchEdit,
+    reset: resetEdit,
+    formState: { errors: errorsEdit },
+  } = useForm();
 
-  // Cálculo automático del costo total y duración total
-  const selectedServiceObj = useMemo(() => {
-    return services.find(
-      (s) => String(s.id || s._id) === String(selectedServicioId)
-    );
-  }, [services, selectedServicioId]);
+  // Watchers para Crear
+  const createServicioId = watchCreate("servicioId");
+  const createAdicionales = watchCreate("adicionales") || [];
+  const createHoraInicio = watchCreate("horaInicio");
+
+  // Watchers para Editar
+  const editServicioId = watchEdit("servicioId");
+  const editAdicionales = watchEdit("adicionales") || [];
+  const editHoraInicio = watchEdit("horaInicio");
+
+  // Cálculos automáticos para Crear
+  const createServiceObj = useMemo(() => {
+    return services.find((s) => String(s.id || s._id) === String(createServicioId));
+  }, [services, createServicioId]);
+
+  const createExtrasObjs = useMemo(() => {
+    const ids = Array.isArray(createAdicionales) ? createAdicionales : [createAdicionales];
+    return extras.filter((ex) => ids.map(String).includes(String(ex.id || ex._id)));
+  }, [extras, createAdicionales]);
+
+  const { totalCost: createCost, totalDuration: createDuration } = useMemo(() => {
+    let cost = 0;
+    let duration = 0;
+    if (createServiceObj) {
+      cost += Number(createServiceObj.precioBase ?? createServiceObj.precio ?? createServiceObj.price ?? 0);
+      duration += Number(createServiceObj.duracionMinutos ?? createServiceObj.duracion ?? createServiceObj.duration ?? 0);
+    }
+    createExtrasObjs.forEach((ex) => {
+      cost += Number(ex.precio ?? ex.price ?? 0);
+    });
+    return { totalCost: cost, totalDuration: duration };
+  }, [createServiceObj, createExtrasObjs]);
+
+  const createHoraFin = useMemo(() => {
+    return calculateEndTime(createHoraInicio, createDuration);
+  }, [createHoraInicio, createDuration]);
+
+  // Cálculos automáticos para Editar
+  const editServiceObj = useMemo(() => {
+    return services.find((s) => String(s.id || s._id) === String(editServicioId));
+  }, [services, editServicioId]);
+
+  const editExtrasObjs = useMemo(() => {
+    const ids = Array.isArray(editAdicionales) ? editAdicionales : [editAdicionales];
+    return extras.filter((ex) => ids.map(String).includes(String(ex.id || ex._id)));
+  }, [extras, editAdicionales]);
+
+  const { totalCost: editCost, totalDuration: editDuration } = useMemo(() => {
+    let cost = 0;
+    let duration = 0;
+    if (editServiceObj) {
+      cost += Number(editServiceObj.precioBase ?? editServiceObj.precio ?? editServiceObj.price ?? 0);
+      duration += Number(editServiceObj.duracionMinutos ?? editServiceObj.duracion ?? editServiceObj.duration ?? 0);
+    }
+    editExtrasObjs.forEach((ex) => {
+      cost += Number(ex.precio ?? ex.price ?? 0);
+    });
+    return { totalCost: cost, totalDuration: duration };
+  }, [editServiceObj, editExtrasObjs]);
+
+  const editHoraFin = useMemo(() => {
+    return calculateEndTime(editHoraInicio, editDuration);
+  }, [editHoraInicio, editDuration]);
 
   const selectedExtrasObjs = useMemo(() => {
     const ids = Array.isArray(selectedAdicionales)
@@ -106,12 +206,13 @@ function Appointments() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const [appRes, servRes, extRes, empRes, cliRes] = await Promise.all([
+      const [appRes, servRes, extRes, empRes, cliRes, statusRes] = await Promise.all([
         getAppointments().catch(() => []),
         getServices().catch(() => []),
         getExtras().catch(() => []),
         getEmployees().catch(() => []),
         getClients().catch(() => []),
+        getAppointmentStatuses().catch(() => []),
       ]);
 
       setAppointments(Array.isArray(appRes) ? appRes : appRes?.data || []);
@@ -119,6 +220,7 @@ function Appointments() {
       setExtras(Array.isArray(extRes) ? extRes : extRes?.data || []);
       setEmployees(Array.isArray(empRes) ? empRes : empRes?.data || []);
       setClients(Array.isArray(cliRes) ? cliRes : cliRes?.data || []);
+      setStatuses(Array.isArray(statusRes) ? statusRes : statusRes?.data || []);
       setError(null);
     } catch (err) {
       setError(err.message || "Error al cargar las citas");
@@ -133,51 +235,168 @@ function Appointments() {
 
   const onSubmitCreate = async (data) => {
     setIsSubmitting(true);
-    setCreateError(null);
+    setFormError(null);
 
     try {
       const selectedClient = clients.find(
         (c) => String(c.id || c._id) === String(data.clienteId)
       );
-      const selectedEmp = employees.find(
-        (e) => String(e.id || e._id) === String(data.empleadoId)
-      );
-
       const clientDisplayName =
         selectedClient?.nombre ||
         selectedClient?.name ||
-        data.clienteNombreManual ||
-        `Cliente #${data.clienteId || "General"}`;
+        `Cliente #${data.clienteId}`;
+
+      const rawAdicionales = Array.isArray(data.adicionales) ? data.adicionales : [data.adicionales].filter(Boolean);
+      const adicionalIds = rawAdicionales.map(Number).filter((n) => !isNaN(n));
+
+      const defaultStatusId = statuses[0]?.id || 1;
+      const creatorId = user?.id || Number(data.clienteId) || 1;
 
       const payload = {
-        clienteId: data.clienteId || undefined,
-        clienteNombre: clientDisplayName,
-        servicioId: data.servicioId,
-        servicioNombre: selectedServiceObj?.nombre || selectedServiceObj?.name || "Servicio",
-        empleadoId: data.empleadoId,
-        empleadoNombre: selectedEmp
-          ? [selectedEmp.nombre || selectedEmp.name, selectedEmp.apellido || selectedEmp.lastname]
-              .filter(Boolean)
-              .join(" ")
-          : undefined,
+        clienteId: Number(data.clienteId),
+        empleadoId: Number(data.empleadoId),
+        servicioId: Number(data.servicioId),
+        estadoCitaId: defaultStatusId,
+        creadoPorUsuarioId: creatorId,
         fecha: data.fecha,
-        hora: data.hora,
-        adicionales: data.adicionales || [],
-        costoTotal: totalCost,
-        duracionTotal: totalDuration,
-        estado: "Programada",
+        horaInicio: data.horaInicio,
+        horaFin: createHoraFin || calculateEndTime(data.horaInicio, createDuration || 60),
+        duracionMinutos: createDuration || 60,
+        precioServicio: Number(createServiceObj?.precioBase ?? createServiceObj?.precio ?? createServiceObj?.price ?? 0),
+        costoAdicionales: createCost - Number(createServiceObj?.precioBase ?? createServiceObj?.precio ?? createServiceObj?.price ?? 0),
+        costoTotal: createCost,
+        observaciones: data.observaciones?.trim() || null,
+        adicionalIds,
       };
 
-      const result = await createAppointment(payload);
-      const createdItem = result?.data || result || { ...payload, id: Date.now() };
-
-      setAppointments((prev) => [createdItem, ...prev]);
-      setCreatedNotification(`Cita programada con éxito para ${clientDisplayName}.`);
-      reset();
+      await createAppointment(payload);
+      setNotification(`Cita programada con éxito para ${clientDisplayName}.`);
+      resetCreate();
       setIsCreateOpen(false);
-      fetchData();
+      await fetchData();
     } catch (err) {
-      setCreateError(err.message || "Error al registrar la cita");
+      setFormError(err.message || "Error al registrar la cita");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenEdit = (apt) => {
+    setEditingAppointment(apt);
+    setFormError(null);
+
+    const cId = apt.clienteId || apt.cliente?.id || "";
+    const sId = apt.servicioId || apt.servicio?.id || "";
+    const eId = apt.empleadoId || apt.empleado?.id || "";
+    const fFecha = apt.fecha ? apt.fecha.split("T")[0] : "";
+    const hInicio = apt.horaInicio || apt.hora || "";
+    const obs = apt.observaciones || "";
+
+    const selectedAds = Array.isArray(apt.adicionales)
+      ? apt.adicionales.map((a) => String(a.id || a._id))
+      : Array.isArray(apt.adicionalIds)
+      ? apt.adicionalIds.map(String)
+      : [];
+
+    resetEdit({
+      clienteId: String(cId),
+      servicioId: String(sId),
+      empleadoId: String(eId),
+      fecha: fFecha,
+      horaInicio: hInicio,
+      observaciones: obs,
+      adicionales: selectedAds,
+    });
+  };
+
+  const onSubmitEdit = async (data) => {
+    if (!editingAppointment) return;
+    setIsSubmitting(true);
+    setFormError(null);
+
+    try {
+      const targetId = editingAppointment.id || editingAppointment._id;
+      const rawAdicionales = Array.isArray(data.adicionales) ? data.adicionales : [data.adicionales].filter(Boolean);
+      const adicionalIds = rawAdicionales.map(Number).filter((n) => !isNaN(n));
+
+      const durMin = editDuration || editingAppointment.duracionMinutos || 60;
+      const hFin = editHoraFin || calculateEndTime(data.horaInicio, durMin);
+
+      const payload = {
+        clienteId: Number(data.clienteId),
+        empleadoId: Number(data.empleadoId),
+        servicioId: Number(data.servicioId),
+        fecha: data.fecha,
+        horaInicio: data.horaInicio,
+        horaFin: hFin,
+        duracionMinutos: durMin,
+        precioServicio: Number(editServiceObj?.precioBase ?? editServiceObj?.precio ?? editServiceObj?.price ?? editingAppointment.precioServicio ?? 0),
+        costoAdicionales: editCost - Number(editServiceObj?.precioBase ?? editServiceObj?.precio ?? editServiceObj?.price ?? 0),
+        costoTotal: editCost || Number(editingAppointment.costoTotal ?? 0),
+        observaciones: data.observaciones?.trim() || null,
+        adicionalIds,
+      };
+
+      await updateAppointment(targetId, payload);
+      setNotification("Cita actualizada correctamente.");
+      setEditingAppointment(null);
+      await fetchData();
+    } catch (err) {
+      setFormError(err.message || "Error al actualizar la cita");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenCancel = (apt) => {
+    setCancelingAppointment(apt);
+    setCancelReason("");
+    setFormError(null);
+  };
+
+  const onSubmitCancel = async (e) => {
+    e.preventDefault();
+    if (!cancelingAppointment || cancelReason.trim().length < 5) {
+      setFormError("El motivo de cancelación debe contener al menos 5 caracteres");
+      return;
+    }
+    setIsSubmitting(true);
+    setFormError(null);
+
+    try {
+      const targetId = cancelingAppointment.id || cancelingAppointment._id;
+      await cancelAppointment(targetId, cancelReason.trim());
+      setNotification("Cita cancelada correctamente.");
+      setCancelingAppointment(null);
+      await fetchData();
+    } catch (err) {
+      setFormError(err.message || "Error al cancelar la cita");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleOpenStatus = (apt) => {
+    setStatusAppointment(apt);
+    const currStat = apt.estadoCitaId || apt.estadoCita?.id || (statuses[0]?.id ? String(statuses[0].id) : "");
+    setNewStatusId(String(currStat));
+    setFormError(null);
+  };
+
+  const onSubmitStatus = async (e) => {
+    e.preventDefault();
+    if (!statusAppointment || !newStatusId) return;
+    setIsSubmitting(true);
+    setFormError(null);
+
+    try {
+      const targetId = statusAppointment.id || statusAppointment._id;
+      await changeAppointmentStatus(targetId, Number(newStatusId));
+      setNotification("Estado de la cita actualizado correctamente.");
+      setStatusAppointment(null);
+      await fetchData();
+    } catch (err) {
+      setFormError(err.message || "Error al cambiar el estado");
     } finally {
       setIsSubmitting(false);
     }
@@ -189,27 +408,36 @@ function Appointments() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Citas</h1>
           <p className="text-gray-600 mt-1">
-            Gestión y primera versión de creación de citas de entrenamiento personal.
+            Gestión y agendamiento de citas de entrenamiento personal.
           </p>
         </div>
 
-        {hasRole(["Administrador", "Cliente"]) && (
-          <Button onClick={() => setIsCreateOpen(true)} className="self-start sm:self-auto">
+        {canManage && (
+          <Button onClick={() => {
+            setFormError(null);
+            setIsCreateOpen(true);
+          }} className="self-start sm:self-auto">
             <PlusCircle className="w-4 h-4 mr-1.5" />
             Nueva Cita
           </Button>
         )}
       </div>
 
-      {createdNotification && (
+      {notification && (
         <Alert variant="success" className="mb-6">
           <CheckCircle2 className="h-4 w-4" />
-          <AlertDescription>{createdNotification}</AlertDescription>
+          <AlertDescription>{notification}</AlertDescription>
         </Alert>
       )}
 
       {/* Modal Dialog para Creación de Citas */}
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+      <Dialog open={isCreateOpen} onOpenChange={(open) => {
+        setIsCreateOpen(open);
+        if (!open) {
+          setFormError(null);
+          resetCreate();
+        }
+      }}>
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl">Agendar Nueva Cita</DialogTitle>
@@ -218,68 +446,52 @@ function Appointments() {
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSubmit(onSubmitCreate)} className="space-y-4 py-2" noValidate>
+          <form onSubmit={handleSubmitCreate(onSubmitCreate)} className="space-y-4 py-2" noValidate>
             {/* Selección de Cliente */}
             <div>
-              <label htmlFor="cita-cliente" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="create-cita-cliente" className="block text-sm font-medium text-gray-700 mb-1">
                 Cliente: <span className="text-red-500">*</span>
               </label>
-              {clients.length > 0 ? (
-                <select
-                  id="cita-cliente"
-                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
-                  {...register("clienteId", {
-                    required: "Debes seleccionar un cliente",
-                  })}
-                >
-                  <option value="">-- Seleccionar cliente --</option>
-                  {clients.map((c) => (
-                    <option key={c.id || c._id} value={c.id || c._id}>
-                      {[c.nombre || c.name, c.apellido || c.apellidos || c.lastname]
-                        .filter(Boolean)
-                        .join(" ")} ({c.correo || c.email || "Cliente"})
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <Input
-                  id="cita-cliente"
-                  type="text"
-                  placeholder="Nombre completo del cliente"
-                  {...register("clienteNombreManual", {
-                    required: "Ingresa el nombre del cliente",
-                  })}
-                />
-              )}
-              {errors.clienteId && (
-                <p className="text-xs text-red-600 mt-1">{errors.clienteId.message}</p>
-              )}
-              {errors.clienteNombreManual && (
-                <p className="text-xs text-red-600 mt-1">{errors.clienteNombreManual.message}</p>
+              <select
+                id="create-cita-cliente"
+                className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                {...registerCreate("clienteId", {
+                  required: "Debes seleccionar un cliente",
+                })}
+              >
+                <option value="">-- Seleccionar cliente --</option>
+                {clients.map((c) => (
+                  <option key={c.id || c._id} value={c.id || c._id}>
+                    {[c.nombre || c.name, c.primerApellido || c.apellido || c.lastname].filter(Boolean).join(" ")} ({c.correo || c.email || "Cliente"})
+                  </option>
+                ))}
+              </select>
+              {errorsCreate.clienteId && (
+                <p className="text-xs text-red-600 mt-1">{errorsCreate.clienteId.message}</p>
               )}
             </div>
 
             {/* Servicio Principal */}
             <div>
-              <label htmlFor="cita-servicio" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="create-cita-servicio" className="block text-sm font-medium text-gray-700 mb-1">
                 Servicio Principal: <span className="text-red-500">*</span>
               </label>
               <select
-                id="cita-servicio"
+                id="create-cita-servicio"
                 className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
-                {...register("servicioId", {
+                {...registerCreate("servicioId", {
                   required: "El servicio principal es obligatorio",
                 })}
               >
                 <option value="">-- Seleccionar servicio principal --</option>
                 {services.map((s) => (
                   <option key={s.id || s._id} value={s.id || s._id}>
-                    {s.nombre || s.name || s.titulo} — ${s.precio ?? s.price ?? 0} ({s.duracion ?? s.duration ?? 0} min)
+                    {s.nombre || s.name} — ${s.precioBase ?? s.precio ?? s.price ?? 0} ({s.duracionMinutos ?? s.duracion ?? s.duration ?? 0} min)
                   </option>
                 ))}
               </select>
-              {errors.servicioId && (
-                <p className="text-xs text-red-600 mt-1">{errors.servicioId.message}</p>
+              {errorsCreate.servicioId && (
+                <p className="text-xs text-red-600 mt-1">{errorsCreate.servicioId.message}</p>
               )}
             </div>
 
@@ -294,9 +506,8 @@ function Appointments() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 border border-gray-200 rounded-md bg-gray-50">
                   {extras.map((ex) => {
                     const exId = String(ex.id || ex._id);
-                    const title = ex.nombre || ex.name || ex.titulo;
+                    const title = ex.nombre || ex.name;
                     const price = ex.precio ?? ex.price ?? 0;
-                    const dur = ex.duracion ?? ex.duration ?? 0;
 
                     return (
                       <label
@@ -307,10 +518,10 @@ function Appointments() {
                           type="checkbox"
                           value={exId}
                           className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                          {...register("adicionales")}
+                          {...registerCreate("adicionales")}
                         />
                         <span className="truncate">
-                          {title} (+${price} / +{dur}m)
+                          {title} (+${price})
                         </span>
                       </label>
                     );
@@ -321,13 +532,13 @@ function Appointments() {
 
             {/* Empleado / Entrenador */}
             <div>
-              <label htmlFor="cita-empleado" className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor="create-cita-empleado" className="block text-sm font-medium text-gray-700 mb-1">
                 Entrenador / Empleado: <span className="text-red-500">*</span>
               </label>
               <select
-                id="cita-empleado"
+                id="create-cita-empleado"
                 className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
-                {...register("empleadoId", {
+                {...registerCreate("empleadoId", {
                   required: "Debes asignar un entrenador",
                 })}
               >
@@ -335,48 +546,62 @@ function Appointments() {
                 {employees.map((emp) => (
                   <option key={emp.id || emp._id} value={emp.id || emp._id}>
                     {[emp.nombre || emp.name, emp.apellido || emp.lastname].filter(Boolean).join(" ")}
-                    {emp.especialidad ? ` (${emp.especialidad})` : ""}
+                    {emp.especialidad?.nombre || emp.especialidad ? ` (${emp.especialidad?.nombre || emp.especialidad})` : ""}
                   </option>
                 ))}
               </select>
-              {errors.empleadoId && (
-                <p className="text-xs text-red-600 mt-1">{errors.empleadoId.message}</p>
+              {errorsCreate.empleadoId && (
+                <p className="text-xs text-red-600 mt-1">{errorsCreate.empleadoId.message}</p>
               )}
             </div>
 
             {/* Fecha y Hora */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label htmlFor="cita-fecha" className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor="create-cita-fecha" className="block text-sm font-medium text-gray-700 mb-1">
                   Fecha: <span className="text-red-500">*</span>
                 </label>
                 <Input
-                  id="cita-fecha"
+                  id="create-cita-fecha"
                   type="date"
-                  {...register("fecha", {
+                  {...registerCreate("fecha", {
                     required: "La fecha es obligatoria",
                   })}
                 />
-                {errors.fecha && (
-                  <p className="text-xs text-red-600 mt-1">{errors.fecha.message}</p>
+                {errorsCreate.fecha && (
+                  <p className="text-xs text-red-600 mt-1">{errorsCreate.fecha.message}</p>
                 )}
               </div>
 
               <div>
-                <label htmlFor="cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
-                  Hora: <span className="text-red-500">*</span>
+                <label htmlFor="create-cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
+                  Hora de inicio: <span className="text-red-500">*</span>
                 </label>
                 <Input
-                  id="cita-hora"
+                  id="create-cita-hora"
                   type="time"
-                  {...register("hora", {
-                    required: "La hora es obligatoria",
+                  {...registerCreate("horaInicio", {
+                    required: "La hora de inicio es obligatoria",
                   })}
                 />
-                {errors.hora && (
-                  <p className="text-xs text-red-600 mt-1">{errors.hora.message}</p>
+                {errorsCreate.horaInicio && (
+                  <p className="text-xs text-red-600 mt-1">{errorsCreate.horaInicio.message}</p>
                 )}
               </div>
+            </div>
+
+            {/* Observaciones */}
+            <div>
+              <label htmlFor="create-cita-obs" className="block text-sm font-medium text-gray-700 mb-1">
+                Observaciones (opcional):
+              </label>
+              <textarea
+                id="create-cita-obs"
+                rows={2}
+                placeholder="Indicaciones o requerimientos especiales del cliente..."
+                className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                {...registerCreate("observaciones")}
+              />
             </div>
 
             {/* Resumen con cálculo automático */}
@@ -390,7 +615,7 @@ function Appointments() {
                   Costo Total Estimado:
                 </span>
                 <span className="font-bold text-indigo-700 text-base">
-                  ${totalCost.toLocaleString()}
+                  ${createCost.toLocaleString()}
                 </span>
               </div>
               <div className="flex items-center justify-between text-sm">
@@ -399,18 +624,15 @@ function Appointments() {
                   Duración Total Estimada:
                 </span>
                 <span className="font-bold text-gray-800">
-                  {totalDuration} minutos
+                  {createDuration} minutos {createHoraInicio ? `(${createHoraInicio} - ${createHoraFin})` : ""}
                 </span>
               </div>
-              <p className="text-2xs text-gray-500 pt-1 border-t border-indigo-100">
-                Suma calculada del servicio principal y los servicios adicionales seleccionados.
-              </p>
             </div>
 
-            {createError && (
+            {formError && (
               <Alert variant="destructive">
                 <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{createError}</AlertDescription>
+                <AlertDescription>{formError}</AlertDescription>
               </Alert>
             )}
 
@@ -426,6 +648,431 @@ function Appointments() {
         </DialogContent>
       </Dialog>
 
+      {/* Modal Dialog para Editar Cita */}
+      <Dialog open={Boolean(editingAppointment)} onOpenChange={(open) => {
+        if (!open) {
+          setEditingAppointment(null);
+          setFormError(null);
+        }
+      }}>
+        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Modificar Cita</DialogTitle>
+            <DialogDescription>
+              Actualiza cliente, servicio, adicionales, entrenador o franja horaria.
+            </DialogDescription>
+          </DialogHeader>
+
+          {editingAppointment && (
+            <form onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-4 py-2" noValidate>
+              <div>
+                <label htmlFor="edit-cita-cliente" className="block text-sm font-medium text-gray-700 mb-1">
+                  Cliente: <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="edit-cita-cliente"
+                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                  {...registerEdit("clienteId", {
+                    required: "Debes seleccionar un cliente",
+                  })}
+                >
+                  <option value="">-- Seleccionar cliente --</option>
+                  {clients.map((c) => (
+                    <option key={c.id || c._id} value={c.id || c._id}>
+                      {[c.nombre || c.name, c.primerApellido || c.apellido || c.lastname].filter(Boolean).join(" ")} ({c.correo || c.email || "Cliente"})
+                    </option>
+                  ))}
+                </select>
+                {errorsEdit.clienteId && (
+                  <p className="text-xs text-red-600 mt-1">{errorsEdit.clienteId.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="edit-cita-servicio" className="block text-sm font-medium text-gray-700 mb-1">
+                  Servicio Principal: <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="edit-cita-servicio"
+                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                  {...registerEdit("servicioId", {
+                    required: "El servicio principal es obligatorio",
+                  })}
+                >
+                  <option value="">-- Seleccionar servicio principal --</option>
+                  {services.map((s) => (
+                    <option key={s.id || s._id} value={s.id || s._id}>
+                      {s.nombre || s.name} — ${s.precioBase ?? s.precio ?? s.price ?? 0} ({s.duracionMinutos ?? s.duracion ?? s.duration ?? 0} min)
+                    </option>
+                  ))}
+                </select>
+                {errorsEdit.servicioId && (
+                  <p className="text-xs text-red-600 mt-1">{errorsEdit.servicioId.message}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Servicios Adicionales (Opcional):
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 border border-gray-200 rounded-md bg-gray-50">
+                  {extras.map((ex) => {
+                    const exId = String(ex.id || ex._id);
+                    const title = ex.nombre || ex.name;
+                    const price = ex.precio ?? ex.price ?? 0;
+
+                    return (
+                      <label
+                        key={exId}
+                        className="flex items-center gap-2 p-1.5 rounded hover:bg-white text-xs font-medium text-gray-700 cursor-pointer border border-transparent hover:border-gray-200"
+                      >
+                        <input
+                          type="checkbox"
+                          value={exId}
+                          className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                          {...registerEdit("adicionales")}
+                        />
+                        <span className="truncate">
+                          {title} (+${price})
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="edit-cita-empleado" className="block text-sm font-medium text-gray-700 mb-1">
+                  Entrenador / Empleado: <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="edit-cita-empleado"
+                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                  {...registerEdit("empleadoId", {
+                    required: "Debes asignar un entrenador",
+                  })}
+                >
+                  <option value="">-- Seleccionar entrenador --</option>
+                  {employees.map((emp) => (
+                    <option key={emp.id || emp._id} value={emp.id || emp._id}>
+                      {[emp.nombre || emp.name, emp.apellido || emp.lastname].filter(Boolean).join(" ")}
+                      {emp.especialidad?.nombre || emp.especialidad ? ` (${emp.especialidad?.nombre || emp.especialidad})` : ""}
+                    </option>
+                  ))}
+                </select>
+                {errorsEdit.empleadoId && (
+                  <p className="text-xs text-red-600 mt-1">{errorsEdit.empleadoId.message}</p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="edit-cita-fecha" className="block text-sm font-medium text-gray-700 mb-1">
+                    Fecha: <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="edit-cita-fecha"
+                    type="date"
+                    {...registerEdit("fecha", {
+                      required: "La fecha es obligatoria",
+                    })}
+                  />
+                  {errorsEdit.fecha && (
+                    <p className="text-xs text-red-600 mt-1">{errorsEdit.fecha.message}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="edit-cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
+                    Hora de inicio: <span className="text-red-500">*</span>
+                  </label>
+                  <Input
+                    id="edit-cita-hora"
+                    type="time"
+                    {...registerEdit("horaInicio", {
+                      required: "La hora de inicio es obligatoria",
+                    })}
+                  />
+                  {errorsEdit.horaInicio && (
+                    <p className="text-xs text-red-600 mt-1">{errorsEdit.horaInicio.message}</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="edit-cita-obs" className="block text-sm font-medium text-gray-700 mb-1">
+                  Observaciones:
+                </label>
+                <textarea
+                  id="edit-cita-obs"
+                  rows={2}
+                  placeholder="Indicaciones o requerimientos..."
+                  className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                  {...registerEdit("observaciones")}
+                />
+              </div>
+
+              {/* Resumen */}
+              <div className="p-4 bg-indigo-50/70 border border-indigo-100 rounded-lg space-y-1.5 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Costo Total:</span>
+                  <span className="font-bold text-indigo-700">${editCost.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Duración:</span>
+                  <span className="font-bold text-gray-800">
+                    {editDuration} min {editHoraInicio ? `(${editHoraInicio} - ${editHoraFin})` : ""}
+                  </span>
+                </div>
+              </div>
+
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+
+              <DialogFooter className="pt-4 border-t border-gray-100">
+                <Button type="button" variant="outline" onClick={() => setEditingAppointment(null)} disabled={isSubmitting}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Actualizando..." : "Actualizar Cita"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Dialog para Cancelar Cita */}
+      <Dialog open={Boolean(cancelingAppointment)} onOpenChange={(open) => {
+        if (!open) {
+          setCancelingAppointment(null);
+          setFormError(null);
+        }
+      }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl text-red-600 flex items-center gap-2">
+              <XCircle className="w-5 h-5" />
+              Cancelar Cita
+            </DialogTitle>
+            <DialogDescription>
+              Indica el motivo por el cual se cancela la cita. Esta acción no se puede revertir.
+            </DialogDescription>
+          </DialogHeader>
+
+          {cancelingAppointment && (
+            <form onSubmit={onSubmitCancel} className="space-y-4 py-2">
+              <div>
+                <label htmlFor="cancel-reason" className="block text-sm font-medium text-gray-700 mb-1">
+                  Motivo de cancelación: <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  id="cancel-reason"
+                  rows={3}
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Explica la razón de la cancelación (mínimo 5 caracteres)..."
+                  required
+                  className="flex w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                />
+              </div>
+
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+
+              <DialogFooter className="pt-2 border-t border-gray-100">
+                <Button type="button" variant="outline" onClick={() => setCancelingAppointment(null)} disabled={isSubmitting}>
+                  Volver
+                </Button>
+                <Button type="submit" variant="destructive" disabled={isSubmitting}>
+                  {isSubmitting ? "Cancelando..." : "Confirmar Cancelación"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Dialog para Cambiar Estado */}
+      <Dialog open={Boolean(statusAppointment)} onOpenChange={(open) => {
+        if (!open) {
+          setStatusAppointment(null);
+          setFormError(null);
+        }
+      }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-indigo-600" />
+              Cambiar Estado de la Cita
+            </DialogTitle>
+            <DialogDescription>
+              Selecciona el nuevo estado administrativo para esta cita.
+            </DialogDescription>
+          </DialogHeader>
+
+          {statusAppointment && (
+            <form onSubmit={onSubmitStatus} className="space-y-4 py-2">
+              <div>
+                <label htmlFor="select-status" className="block text-sm font-medium text-gray-700 mb-1">
+                  Nuevo Estado: <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="select-status"
+                  value={newStatusId}
+                  onChange={(e) => setNewStatusId(e.target.value)}
+                  required
+                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
+                >
+                  <option value="">-- Seleccionar estado --</option>
+                  {statuses.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {formError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{formError}</AlertDescription>
+                </Alert>
+              )}
+
+              <DialogFooter className="pt-2 border-t border-gray-100">
+                <Button type="button" variant="outline" onClick={() => setStatusAppointment(null)} disabled={isSubmitting}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? "Guardando..." : "Actualizar Estado"}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Dialog para Ver Detalle Completo de la Cita */}
+      <Dialog open={Boolean(selectedAppointment)} onOpenChange={(open) => !open && setSelectedAppointment(null)}>
+        {selectedAppointment && (
+          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <div className="flex items-center justify-between gap-2 pr-6">
+                <DialogTitle className="text-xl">
+                  {selectedAppointment.servicio?.nombre || selectedAppointment.servicioNombre || "Detalle de Cita"}
+                </DialogTitle>
+                <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                  {selectedAppointment.estadoCita?.nombre || selectedAppointment.estado || selectedAppointment.status || "Programada"}
+                </Badge>
+              </div>
+              <DialogDescription>
+                Información detallada, servicios adicionales y desglose de horario.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 py-2 text-sm text-gray-700">
+              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100 space-y-2">
+                <p>
+                  <strong className="text-gray-900">Cliente: </strong>
+                  {[
+                    selectedAppointment.cliente?.nombre,
+                    selectedAppointment.cliente?.primerApellido,
+                    selectedAppointment.cliente?.segundoApellido,
+                  ].filter(Boolean).join(" ") || selectedAppointment.clienteNombre || "Cliente"}
+                </p>
+                <p>
+                  <strong className="text-gray-900">Entrenador: </strong>
+                  {[
+                    selectedAppointment.empleado?.usuario?.nombre,
+                    selectedAppointment.empleado?.usuario?.primerApellido,
+                  ].filter(Boolean).join(" ") || selectedAppointment.empleadoNombre || "Sin asignar"}
+                </p>
+                <p>
+                  <strong className="text-gray-900">Fecha y Horario: </strong>
+                  {selectedAppointment.fecha ? String(selectedAppointment.fecha).split("T")[0] : ""} (
+                  {selectedAppointment.horaInicio || "--:--"} - {selectedAppointment.horaFin || "--:--"})
+                </p>
+                <p>
+                  <strong className="text-gray-900">Duración: </strong>
+                  {selectedAppointment.duracionMinutos ?? selectedAppointment.duracionTotal ?? 0} minutos
+                </p>
+              </div>
+
+              {/* Adicionales */}
+              {Array.isArray(selectedAppointment.adicionales) && selectedAppointment.adicionales.length > 0 && (
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
+                    Servicios Adicionales
+                  </h4>
+                  <ul className="space-y-1">
+                    {selectedAppointment.adicionales.map((ad, idx) => (
+                      <li key={ad.id || idx} className="flex justify-between p-2 bg-gray-50 rounded border border-gray-100 text-xs">
+                        <span>{ad.nombre}</span>
+                        <span className="font-semibold text-indigo-600">${Number(ad.precio ?? 0).toLocaleString()}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Costos */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
+                  <span className="text-xs text-gray-500 block">Servicio Base</span>
+                  <span className="text-base font-bold text-gray-800">
+                    ${Number(selectedAppointment.precioServicio ?? 0).toLocaleString()}
+                  </span>
+                </div>
+                <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
+                  <span className="text-xs text-gray-500 block">Costo Total</span>
+                  <span className="text-base font-bold text-indigo-600">
+                    ${Number(selectedAppointment.costoTotal ?? selectedAppointment.precio ?? 0).toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {/* Observaciones o Cancelación */}
+              {selectedAppointment.observaciones && (
+                <div>
+                  <h4 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">
+                    Observaciones
+                  </h4>
+                  <p className="p-2.5 bg-gray-50 rounded border border-gray-100 text-xs text-gray-600">
+                    {selectedAppointment.observaciones}
+                  </p>
+                </div>
+              )}
+
+              {selectedAppointment.motivoCancelacion && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                  <h4 className="text-xs font-semibold text-red-800 uppercase tracking-wider mb-1">
+                    Motivo de Cancelación
+                  </h4>
+                  <p className="text-xs text-red-700">
+                    {selectedAppointment.motivoCancelacion}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setSelectedAppointment(null)}>
+                Cerrar
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
       {/* Listado de Citas */}
       <DataStatus
         loading={loading}
@@ -437,7 +1084,10 @@ function Appointments() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {appointments.map((item, index) => {
             const clientName =
-              item.cliente?.nombre ||
+              [
+                item.cliente?.nombre,
+                item.cliente?.primerApellido,
+              ].filter(Boolean).join(" ") ||
               item.clienteNombre ||
               item.clientName ||
               "Cliente";
@@ -449,19 +1099,26 @@ function Appointments() {
               "Entrenamiento Personal";
 
             const employeeName =
+              [
+                item.empleado?.usuario?.nombre,
+                item.empleado?.usuario?.primerApellido,
+              ].filter(Boolean).join(" ") ||
               item.empleado?.nombre ||
               item.empleadoNombre ||
               item.employeeName ||
               (item.empleadoId ? `Entrenador #${item.empleadoId}` : "Por asignar");
 
             const cost = item.costoTotal ?? item.totalCost ?? item.precio ?? 0;
-            const duration = item.duracionTotal ?? item.totalDuration ?? item.duracion ?? 0;
-            const status = item.estado || item.status || "Programada";
+            const duration = item.duracionMinutos ?? item.duracionTotal ?? item.duracion ?? 0;
+            const status = item.estadoCita?.nombre || item.estado || item.status || "Programada";
+            const isCancelled = status.toLowerCase() === "cancelada" || Boolean(item.motivoCancelacion);
 
             return (
               <Card
                 key={item.id || item._id || index}
-                className="flex flex-col justify-between hover:shadow-md transition-shadow"
+                className={`flex flex-col justify-between hover:shadow-md transition-shadow ${
+                  isCancelled ? "opacity-75 bg-gray-50 border-dashed" : ""
+                }`}
               >
                 <CardHeader>
                   <div className="flex items-start justify-between gap-2">
@@ -469,7 +1126,7 @@ function Appointments() {
                       <CalendarDays className="w-4 h-4 text-indigo-600" />
                       {serviceName}
                     </CardTitle>
-                    <Badge variant="outline" className="text-xs bg-indigo-50 text-indigo-700 border-indigo-200">
+                    <Badge variant={isCancelled ? "destructive" : "outline"} className="text-xs">
                       {status}
                     </Badge>
                   </div>
@@ -493,7 +1150,10 @@ function Appointments() {
                     {(item.fecha || item.date) && (
                       <p className="flex items-center gap-1 text-gray-600">
                         <Clock className="w-3.5 h-3.5 text-gray-400" />
-                        <span>Fecha: {item.fecha || item.date} {item.hora ? `a las ${item.hora}` : ""}</span>
+                        <span>
+                          Fecha: {String(item.fecha || item.date).split("T")[0]}{" "}
+                          {item.horaInicio ? `(${item.horaInicio}${item.horaFin ? ` - ${item.horaFin}` : ""})` : item.hora ? `a las ${item.hora}` : ""}
+                        </span>
                       </p>
                     )}
                     <div className="flex items-center justify-between pt-1">
@@ -504,6 +1164,56 @@ function Appointments() {
                     </div>
                   </div>
                 </CardContent>
+
+                <CardFooter className="pt-2 border-t border-gray-100 flex flex-col gap-2">
+                  <div className="flex w-full gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs"
+                      onClick={() => setSelectedAppointment(item)}
+                    >
+                      <Eye className="w-3.5 h-3.5 mr-1" />
+                      Detalle
+                    </Button>
+                    {!isCancelled && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="flex-1 text-xs"
+                        onClick={() => handleOpenEdit(item)}
+                      >
+                        <Pencil className="w-3.5 h-3.5 mr-1" />
+                        Editar
+                      </Button>
+                    )}
+                  </div>
+
+                  {!isCancelled && (
+                    <div className="flex w-full gap-2 pt-1 border-t border-gray-100">
+                      {isAdmin && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="flex-1 text-xs text-gray-700 hover:bg-gray-100"
+                          onClick={() => handleOpenStatus(item)}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 mr-1 text-indigo-600" />
+                          Estado
+                        </Button>
+                      )}
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="flex-1 text-xs"
+                        onClick={() => handleOpenCancel(item)}
+                      >
+                        <XCircle className="w-3.5 h-3.5 mr-1" />
+                        Cancelar
+                      </Button>
+                    </div>
+                  )}
+                </CardFooter>
               </Card>
             );
           })}

@@ -2,7 +2,7 @@ import { getResource } from "./apiConfig";
 
 export async function getClients() {
   return await getResource(
-    "/clients",
+    "/usuarios?rol=Cliente",
     "/clientes",
     "Error al obtener los clientes"
   );
