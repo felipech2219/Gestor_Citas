@@ -43,8 +43,10 @@ function Navbar({ menu = [] }) {
                   to={item.path}
                   end={item.path === "/"}
                   className={({ isActive }) =>
-                    `inline-flex min-h-10 items-center justify-center rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 ${
-                      isActive ? "bg-red-600 text-white" : "text-slate-200 hover:bg-slate-800 hover:text-white"
+                      `inline-flex min-h-10 items-center justify-center rounded-md border px-3 py-2 text-sm font-semibold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 ${
+                      isActive
+                        ? "border-red-500 bg-red-600 text-white shadow-md shadow-red-950/30"
+                        : "border-transparent text-slate-200 hover:-translate-y-0.5 hover:border-red-400 hover:bg-red-600 hover:text-white hover:shadow-md hover:shadow-red-950/30"
                     }`
                   }
                 >
@@ -57,7 +59,7 @@ function Navbar({ menu = [] }) {
           <div className="flex w-full items-center justify-center gap-2 border-t border-slate-700 pt-3 lg:w-auto lg:justify-end lg:border-0 lg:pt-0">
             {isAuthenticated ? (
               <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-                <Link to="/profile" className="flex min-h-10 items-center gap-1.5 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100 transition-colors hover:bg-slate-700">
+                <Link to="/profile" className="flex min-h-10 items-center gap-1.5 rounded-md border border-slate-600 bg-slate-800 px-2.5 py-2 text-xs text-slate-100 transition-all duration-200 hover:-translate-y-0.5 hover:border-red-400 hover:bg-slate-700 hover:shadow-md hover:shadow-black/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">
                   <UserIcon aria-hidden="true" className="h-4 w-4 text-red-400" />
                   <span className="font-semibold text-white">{userName}</span>
                   <span aria-hidden="true" className="text-slate-400">|</span>
@@ -70,10 +72,10 @@ function Navbar({ menu = [] }) {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Button asChild variant="ghost" size="sm" className="min-h-10 px-3 text-white hover:bg-slate-800 hover:text-white">
+                <Button asChild variant="ghost" size="sm" className="min-h-10 px-3 text-white hover:bg-red-600 hover:text-white hover:shadow-red-950/30">
                   <Link to="/login">Iniciar sesión</Link>
                 </Button>
-                <Button asChild size="sm" className="min-h-10 bg-red-600 px-4 text-white hover:bg-red-700">
+                <Button asChild size="sm" className="min-h-10 bg-red-600 px-4 text-white hover:bg-red-700 hover:shadow-red-950/30">
                   <Link to="/register">Registrarse</Link>
                 </Button>
               </div>

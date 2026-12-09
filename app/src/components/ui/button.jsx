@@ -4,20 +4,20 @@ import { cva } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 cursor-pointer",
   {
     variants: {
       variant: {
         default:
-          "bg-red-600 text-white shadow-sm hover:bg-red-700",
+          "bg-red-600 text-white shadow-sm hover:bg-red-700 hover:shadow-red-950/25",
         destructive:
-          "bg-red-600 text-white shadow-xs hover:bg-red-700",
+          "bg-red-600 text-white shadow-xs hover:bg-red-700 hover:shadow-red-950/25",
         outline:
-          "border border-slate-300 bg-white text-slate-900 shadow-sm hover:bg-slate-100 hover:text-slate-900",
+          "border border-slate-300 bg-white text-slate-900 shadow-sm hover:border-red-400 hover:bg-red-50 hover:text-red-800",
         secondary:
-          "bg-slate-100 text-slate-900 shadow-sm hover:bg-slate-200",
-        ghost: "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
-        link: "text-red-700 underline-offset-4 hover:text-red-800 hover:underline",
+          "bg-slate-100 text-slate-900 shadow-sm hover:bg-slate-200 hover:text-slate-950",
+        ghost: "text-slate-700 hover:bg-red-600 hover:text-white hover:shadow-red-950/25",
+        link: "text-red-700 underline-offset-4 hover:bg-red-50 hover:text-red-800 hover:underline",
       },
       size: {
         default: "h-9 px-4 py-2",
