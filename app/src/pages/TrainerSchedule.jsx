@@ -314,10 +314,10 @@ function TrainerSchedule() {
                 </div>
               ) : (
                 filteredRestrictions.map((item, idx) => {
-                  const empName =
-                    item.empleado?.nombre ||
-                    item.empleadoNombre ||
-                    getEmployeeName(item.empleadoId || item.employeeId);
+                  const restrictionEmployeeId = item.empleadoId ?? item.empleado?.id ?? item.employeeId;
+                  const empName = restrictionEmployeeId == null
+                    ? "Todos los entrenadores"
+                    : item.empleado?.nombre || item.empleadoNombre || getEmployeeName(restrictionEmployeeId);
 
                   return (
                     <div
@@ -341,12 +341,10 @@ function TrainerSchedule() {
                         <Clock className="w-3.5 h-3.5 text-amber-500" />
                         {item.horaInicio || item.hora_inicio || "--:--"} - {item.horaFin || item.hora_fin || "--:--"}
                       </p>
-                      {empName && (
-                        <p className="text-xs text-gray-500 flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-gray-400" />
-                          {empName}
-                        </p>
-                      )}
+                      <p className="text-xs text-gray-500 flex items-center gap-1">
+                        <User className="w-3.5 h-3.5 text-gray-400" />
+                        {empName}
+                      </p>
                     </div>
                   );
                 })

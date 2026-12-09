@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
-import { getRestrictions } from "../services/restrictionsService";
+import { getRestrictions, getRestrictionTypes, createRestriction } from "../services/restrictionsService";
+import { getEmployees } from "../services/employeesService";
+import { useAuth } from "../auth/useAuth";
 import DataStatus from "../components/common/DataStatus";
 import {
   Card,
@@ -9,6 +11,7 @@ import {
   CardFooter,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -18,22 +21,39 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Eye, ShieldAlert, Calendar, Clock, UserX } from "lucide-react";
+import { Eye, ShieldAlert, Calendar, Clock, UserX, PlusCircle, AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+
+function localToday() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
 
 function Restrictions() {
+  const { hasRole } = useAuth();
+  const isAdmin = hasRole(["Administrador"]);
   const [restrictions, setRestrictions] = useState([]);
+  const [restrictionTypes, setRestrictionTypes] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selectedRestriction, setSelectedRestriction] = useState(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState(null);
+  const [notification, setNotification] = useState(null);
+  const [form, setForm] = useState({ tipoRestriccionId: "", empleadoId: "", fecha: localToday(), horaInicio: "08:00", horaFin: "17:00", todoElDia: true, motivo: "" });
 
   useEffect(() => {
     let isMounted = true;
 
-    getRestrictions()
-      .then((data) => {
+    Promise.all([getRestrictions(), getRestrictionTypes(), getEmployees()])
+      .then(([data, typesData, employeeData]) => {
         if (isMounted) {
           const items = Array.isArray(data) ? data : data?.data || [];
           setRestrictions(items);
+          setRestrictionTypes(Array.isArray(typesData) ? typesData : typesData?.data || []);
+          setEmployees(Array.isArray(employeeData) ? employeeData : employeeData?.data || []);
           setLoading(false);
         }
       })
@@ -49,14 +69,69 @@ function Restrictions() {
     };
   }, []);
 
+  const handleCreate = async (event) => {
+    event.preventDefault();
+    setFormError(null);
+    if (!form.tipoRestriccionId || !form.fecha || form.motivo.trim().length < 5) {
+      setFormError("Completa el tipo, la fecha y un motivo de al menos 5 caracteres.");
+      return;
+    }
+    if (!form.todoElDia && (!form.horaInicio || !form.horaFin || form.horaInicio >= form.horaFin)) {
+      setFormError("Indica un rango horario válido; la hora de fin debe ser posterior a la de inicio.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await createRestriction({
+        tipoRestriccionId: Number(form.tipoRestriccionId),
+        empleadoId: form.empleadoId ? Number(form.empleadoId) : null,
+        fecha: form.fecha,
+        horaInicio: form.todoElDia ? null : form.horaInicio,
+        horaFin: form.todoElDia ? null : form.horaFin,
+        todoElDia: form.todoElDia,
+        motivo: form.motivo.trim(),
+      });
+      const refreshed = await getRestrictions();
+      setRestrictions(Array.isArray(refreshed) ? refreshed : refreshed?.data || []);
+      setIsCreateOpen(false);
+      setForm({ tipoRestriccionId: "", empleadoId: "", fecha: localToday(), horaInicio: "08:00", horaFin: "17:00", todoElDia: true, motivo: "" });
+      setNotification("Restricción creada correctamente.");
+    } catch (err) {
+      setFormError(err.message || "No se pudo crear la restricción.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <section className="w-full">
-      <div className="mb-6">
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
         <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Restricciones</h1>
         <p className="text-gray-600 mt-1">
           Bloqueos de agenda, ausencias e indisponibilidades de los entrenadores.
         </p>
+        </div>
+        {isAdmin && <Button onClick={() => { setFormError(null); setIsCreateOpen(true); }}><PlusCircle className="w-4 h-4 mr-1.5" />Agregar restricción</Button>}
       </div>
+
+      {notification && <Alert variant="success" className="mb-5"><AlertDescription>{notification}</AlertDescription></Alert>}
+
+      <Dialog open={isCreateOpen} onOpenChange={(open) => { setIsCreateOpen(open); if (!open) setFormError(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Agregar restricción</DialogTitle><DialogDescription>Bloquea un día completo o un rango horario para un entrenador o para todo el equipo.</DialogDescription></DialogHeader>
+          <form onSubmit={handleCreate} className="space-y-4 py-2">
+            <div><label className="block text-sm font-medium mb-1" htmlFor="restriction-type">Tipo de restricción</label><select id="restriction-type" required value={form.tipoRestriccionId} onChange={(e) => setForm((v) => ({ ...v, tipoRestriccionId: e.target.value }))} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm"><option value="">Selecciona un tipo</option>{restrictionTypes.map((type) => <option key={type.id} value={type.id}>{type.nombre}</option>)}</select></div>
+            <div><label className="block text-sm font-medium mb-1" htmlFor="restriction-employee">Entrenador</label><select id="restriction-employee" value={form.empleadoId} onChange={(e) => setForm((v) => ({ ...v, empleadoId: e.target.value }))} className="h-9 w-full rounded-md border border-gray-300 bg-white px-3 text-sm"><option value="">Todos los entrenadores</option>{employees.map((employee) => <option key={employee.id || employee._id} value={employee.id || employee._id}>{[employee.usuario?.nombre || employee.nombre, employee.usuario?.primerApellido || employee.apellido || employee.apellidos].filter(Boolean).join(" ") || `Entrenador #${employee.id || employee._id}`}</option>)}</select></div>
+            <div><label className="block text-sm font-medium mb-1" htmlFor="restriction-date">Fecha</label><Input id="restriction-date" type="date" min={localToday()} required value={form.fecha} onChange={(e) => setForm((v) => ({ ...v, fecha: e.target.value }))} /></div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.todoElDia} onChange={(e) => setForm((v) => ({ ...v, todoElDia: e.target.checked }))} />Bloquear todo el día</label>
+            {!form.todoElDia && <div className="grid grid-cols-2 gap-3"><div><label className="block text-sm font-medium mb-1" htmlFor="restriction-start">Hora de inicio</label><Input id="restriction-start" type="time" required value={form.horaInicio} onChange={(e) => setForm((v) => ({ ...v, horaInicio: e.target.value }))} /></div><div><label className="block text-sm font-medium mb-1" htmlFor="restriction-end">Hora de fin</label><Input id="restriction-end" type="time" required value={form.horaFin} onChange={(e) => setForm((v) => ({ ...v, horaFin: e.target.value }))} /></div></div>}
+            <div><label className="block text-sm font-medium mb-1" htmlFor="restriction-reason">Motivo</label><textarea id="restriction-reason" required minLength={5} maxLength={255} value={form.motivo} onChange={(e) => setForm((v) => ({ ...v, motivo: e.target.value }))} className="min-h-20 w-full rounded-md border border-gray-300 px-3 py-2 text-sm" placeholder="Describe el motivo del bloqueo" /></div>
+            {formError && <Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertDescription>{formError}</AlertDescription></Alert>}
+            <DialogFooter className="pt-3 border-t"><Button type="button" variant="outline" disabled={isSubmitting} onClick={() => setIsCreateOpen(false)}>Cancelar</Button><Button type="submit" disabled={isSubmitting || restrictionTypes.length === 0}>{isSubmitting ? "Guardando..." : "Guardar restricción"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <DataStatus
         loading={loading}
@@ -86,12 +161,10 @@ function Restrictions() {
               restriction.horaFin ||
               restriction.hora_fin ||
               restriction.endTime;
-            const employeeName =
-              restriction.empleado?.nombre ||
-              restriction.empleado?.name ||
-              restriction.empleadoNombre ||
-              restriction.employee?.name ||
-              (restriction.empleadoId ? `Empleado #${restriction.empleadoId}` : null);
+            const restrictionEmployeeId = restriction.empleadoId ?? restriction.empleado?.id ?? restriction.employeeId;
+            const employeeName = restrictionEmployeeId == null
+              ? "Todos los entrenadores"
+              : restriction.empleado?.nombre || restriction.empleado?.name || restriction.empleadoNombre || restriction.employee?.name || `Empleado #${restrictionEmployeeId}`;
 
             return (
               <Card
@@ -126,7 +199,7 @@ function Restrictions() {
                       </p>
                     )}
 
-                    {employeeName && (
+                    {(
                       <p className="flex items-center gap-2">
                         <UserX className="w-4 h-4 text-gray-400 shrink-0" />
                         <span>{employeeName}</span>
@@ -207,7 +280,9 @@ function Restrictions() {
                     {selectedRestriction.empleado?.nombre ||
                       selectedRestriction.empleadoNombre ||
                       selectedRestriction.entrenador ||
-                      (selectedRestriction.empleadoId ? `ID #${selectedRestriction.empleadoId}` : "Sin especificar")}
+                      ((selectedRestriction.empleadoId ?? selectedRestriction.empleado?.id ?? selectedRestriction.employeeId) == null
+                        ? "Todos los entrenadores"
+                        : `ID #${selectedRestriction.empleadoId ?? selectedRestriction.empleado?.id ?? selectedRestriction.employeeId}`)}
                   </span>
                 </div>
               </div>
