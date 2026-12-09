@@ -1279,9 +1279,22 @@ function Appointments() {
                 <DialogTitle className="text-xl">
                   {selectedAppointment.servicio?.nombre || selectedAppointment.servicioNombre || "Detalle de Cita"}
                 </DialogTitle>
-                <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
-                  {selectedAppointment.estadoCita?.nombre || selectedAppointment.estado || selectedAppointment.status || "Programada"}
-                </Badge>
+                {(() => {
+                  const status = selectedAppointment.estadoCita?.nombre || selectedAppointment.estado || selectedAppointment.status || "Programada";
+                  const normalizedStatus = status.toLowerCase();
+                  const statusStyle = normalizedStatus === "cancelada"
+                    ? "border-red-300 bg-red-100 text-red-900"
+                    : normalizedStatus === "pendiente"
+                    ? "border-amber-300 bg-amber-100 text-amber-950"
+                    : normalizedStatus === "confirmada"
+                    ? "border-blue-300 bg-blue-100 text-blue-950"
+                    : normalizedStatus === "en proceso"
+                    ? "border-purple-300 bg-purple-100 text-purple-950"
+                    : normalizedStatus === "finalizada"
+                    ? "border-green-300 bg-green-100 text-green-900"
+                    : "border-slate-300 bg-slate-100 text-slate-900";
+                  return <Badge variant="outline" className={statusStyle}>{status}</Badge>;
+                })()}
               </div>
               <DialogDescription>
                 Información detallada, servicios adicionales y desglose de horario.
@@ -1420,7 +1433,19 @@ function Appointments() {
             const cost = item.costoTotal ?? item.totalCost ?? item.precio ?? 0;
             const duration = item.duracionMinutos ?? item.duracionTotal ?? item.duracion ?? 0;
             const status = item.estadoCita?.nombre || item.estado || item.status || "Programada";
-            const isCancelled = status.toLowerCase() === "cancelada" || Boolean(item.motivoCancelacion);
+            const normalizedStatus = status.toLowerCase();
+            const isCancelled = normalizedStatus === "cancelada" || Boolean(item.motivoCancelacion);
+            const statusStyle = isCancelled
+              ? "border-red-300 bg-red-100 text-red-900"
+              : normalizedStatus === "pendiente"
+              ? "border-amber-300 bg-amber-100 text-amber-950"
+              : normalizedStatus === "confirmada"
+              ? "border-blue-300 bg-blue-100 text-blue-950"
+              : normalizedStatus === "en proceso"
+              ? "border-purple-300 bg-purple-100 text-purple-950"
+              : normalizedStatus === "finalizada"
+              ? "border-green-300 bg-green-100 text-green-900"
+              : "border-slate-300 bg-slate-100 text-slate-900";
 
             return (
               <Card
@@ -1435,7 +1460,7 @@ function Appointments() {
                       <CalendarDays className="w-4 h-4 text-indigo-600" />
                       {serviceName}
                     </CardTitle>
-                    <Badge variant={isCancelled ? "destructive" : "outline"} className="text-xs">
+                    <Badge variant="outline" className={`text-xs ${statusStyle}`}>
                       {status}
                     </Badge>
                   </div>

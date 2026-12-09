@@ -22,6 +22,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     clearSession();
+    setLoading(false);
   }, [clearSession]);
 
   const login = useCallback(
