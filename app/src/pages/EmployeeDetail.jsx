@@ -69,10 +69,13 @@ function EmployeeDetail() {
     };
   }, [id]);
 
+  const employeeUser = employee?.usuario || {};
+  const specialtyName = employee?.especialidad?.nombre ||
+    (typeof employee?.especialidad === "string" ? employee.especialidad : "") || employee?.specialty || employee?.rol;
   const fullName = employee
     ? [
-        employee.nombre || employee.name,
-        employee.apellido || employee.lastname || employee.apellidos,
+        employeeUser.nombre || employee.nombre || employee.name,
+        [employeeUser.primerApellido, employeeUser.segundoApellido].filter(Boolean).join(" ") || employee.apellido || employee.lastname || employee.apellidos,
       ]
         .filter(Boolean)
         .join(" ") || "Entrenador"
@@ -104,28 +107,28 @@ function EmployeeDetail() {
               <CardHeader>
                 <div className="flex items-start justify-between gap-3">
                   <CardTitle className="text-2xl">{fullName}</CardTitle>
-                  {(employee.especialidad || employee.specialty || employee.rol) && (
+                  {specialtyName && (
                     <span className="text-xs font-medium px-2.5 py-1 rounded bg-indigo-50 text-indigo-700">
-                      {employee.especialidad || employee.specialty || employee.rol}
+                      {specialtyName}
                     </span>
                   )}
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  {(employee.email || employee.correo) && (
+                  {(employeeUser.correo || employee.email || employee.correo) && (
                     <div className="flex items-center gap-2 p-3 bg-gray-50 rounded-lg">
                       <Mail className="w-4 h-4 text-indigo-600 shrink-0" />
                       <span className="text-gray-700 break-all">
-                        {employee.email || employee.correo}
+                        {employeeUser.correo || employee.email || employee.correo}
                       </span>
                     </div>
                   )}
-                  {(employee.telefono || employee.phone) && (
+                  {(employeeUser.telefono || employee.telefono || employee.phone) && (
                     <div className="flex items-center gap-2 p-3 bg-gray-50 rounded-lg">
                       <Phone className="w-4 h-4 text-indigo-600 shrink-0" />
                       <span className="text-gray-700">
-                        {employee.telefono || employee.phone}
+                        {employeeUser.telefono || employee.telefono || employee.phone}
                       </span>
                     </div>
                   )}

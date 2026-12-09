@@ -9,7 +9,9 @@ import {
   toggleEmployeeStatus,
 } from "../services/employeesService";
 import { getServices } from "../services/servicesService";
+import { getSpecialties } from "../services/specialtiesService";
 import DataStatus from "../components/common/DataStatus";
+import RequiredMark from "../components/common/RequiredMark";
 import {
   Card,
   CardHeader,
@@ -71,6 +73,7 @@ function Employees() {
     register: registerCreate,
     handleSubmit: handleSubmitCreate,
     reset: resetCreate,
+    watch: watchCreate,
     formState: { errors: errorsCreate },
   } = useForm({
     defaultValues: {
@@ -84,22 +87,25 @@ function Employees() {
       servicios: [],
     },
   });
+  const createValues = watchCreate();
 
   // Formulario Editar
   const {
     register: registerEdit,
     handleSubmit: handleSubmitEdit,
     reset: resetEdit,
+    watch: watchEdit,
     formState: { errors: errorsEdit },
   } = useForm();
+  const editValues = watchEdit();
 
   const fetchEmployeesData = useCallback(async () => {
     try {
       setLoading(true);
       const [empData, servData, specData] = await Promise.all([
-        getEmployees().catch(() => []),
-        getServices().catch(() => []),
-        getSpecialties().catch(() => []),
+        getEmployees(),
+        getServices(),
+        getSpecialties(),
       ]);
       const empItems = Array.isArray(empData) ? empData : empData?.data || [];
       const servItems = Array.isArray(servData) ? servData : servData?.data || [];
@@ -133,23 +139,37 @@ function Employees() {
         .map((s) => Number(s))
         .filter((n) => !isNaN(n));
 
-      const payload = {
-        nombre: data.nombre.trim(),
-        apellido: data.apellidos.trim(),
-        apellidos: data.apellidos.trim(),
-        email: data.email.trim(),
-        correo: data.email.trim(),
-        password: data.password,
-        telefono: data.telefono.trim(),
-        especialidad: data.especialidad.trim(),
-        biografia: data.biografia.trim(),
-        servicios: sanitizedServices,
-        serviciosIds: sanitizedServices,
-        rol: "Entrenador",
-        role: "Entrenador",
+      if (!sanitizedServices.length) throw new Error("Selecciona al menos un servicio.");
+      const matchedSpec = specialties.find((s) => String(s.id) === String(data.especialidad));
+      if (!matchedSpec) throw new Error("No se encontró la especialidad seleccionada.");
+      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:3000";
+      const token = localStorage.getItem("token");
+      const call = async (url, options) => {
+        const response = await fetch(`${apiUrl}${url}`, options);
+        const result = await response.json();
+        if (!response.ok && Array.isArray(result?.validationErrors)) {
+          const details = result.validationErrors.map((issue) => `${issue.field}: ${issue.message}`).join("; ");
+          throw new Error(`${result?.message || "Datos inválidos"}: ${details}`);
+        }
+        if (!response.ok) throw new Error(result?.message || "No se pudo completar la operación.");
+        return result.data;
       };
-
-      await createEmployee(payload);
+      const roles = await call("/roles", { headers: { Authorization: `Bearer ${token}` } });
+      const trainerRole = (roles || []).find((role) => role.nombre?.toLowerCase() === "empleado");
+      if (!trainerRole) throw new Error("No existe el rol Empleado en el catálogo. Ejecute el seed de roles de la API.");
+      const users = await call("/usuarios", { headers: { Authorization: `Bearer ${token}` } });
+      let user = (users || []).find((item) => item.correo?.toLowerCase() === data.email.trim().toLowerCase());
+      if (!user) {
+        user = await call("/usuarios/registro", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ nombre: data.nombre.trim(), primerApellido: data.apellidos.trim().split(/\s+/)[0], segundoApellido: data.apellidos.trim().split(/\s+/).slice(1).join(" ") || null, correo: data.email.trim(), telefono: data.telefono.trim(), password: data.password }),
+        });
+      }
+      await call(`/usuarios/${user.id}`, {
+        method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ nombre: user.nombre, primerApellido: user.primerApellido, segundoApellido: user.segundoApellido, correo: user.correo, telefono: user.telefono, rolId: trainerRole.id }),
+      });
+      await createEmployee({ usuarioId: user.id, especialidadId: matchedSpec.id, codigoEmpleado: `EMP-${String(user.id).padStart(3, "0")}`, descripcion: data.biografia.trim(), servicioIds: sanitizedServices });
 
       setNotification(`Entrenador/a "${data.nombre} ${data.apellidos}" registrado/a exitosamente.`);
       resetCreate();
@@ -173,7 +193,7 @@ function Employees() {
 
     const espNombre =
       employee.especialidad?.nombre ||
-      employee.especialidad ||
+      (typeof employee.especialidad === "string" ? employee.especialidad : "") ||
       employee.specialty ||
       "";
 
@@ -301,7 +321,7 @@ function Employees() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="emp-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombre: <span className="text-red-500">*</span>
+                  Nombre: <RequiredMark value={createValues.nombre} />
                 </label>
                 <Input
                   id="emp-nombre"
@@ -326,7 +346,7 @@ function Employees() {
 
               <div>
                 <label htmlFor="emp-apellidos" className="block text-sm font-medium text-gray-700 mb-1">
-                  Apellidos: <span className="text-red-500">*</span>
+                  Apellidos: <RequiredMark value={createValues.apellidos} />
                 </label>
                 <Input
                   id="emp-apellidos"
@@ -353,7 +373,7 @@ function Employees() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="emp-email" className="block text-sm font-medium text-gray-700 mb-1">
-                  Correo electrónico: <span className="text-red-500">*</span>
+                  Correo electrónico: <RequiredMark value={createValues.email} />
                 </label>
                 <Input
                   id="emp-email"
@@ -374,7 +394,7 @@ function Employees() {
 
               <div>
                 <label htmlFor="emp-password" className="block text-sm font-medium text-gray-700 mb-1">
-                  Contraseña inicial: <span className="text-red-500">*</span>
+                  Contraseña inicial: <RequiredMark value={createValues.password} />
                 </label>
                 <Input
                   id="emp-password"
@@ -383,12 +403,17 @@ function Employees() {
                   {...registerCreate("password", {
                     required: "La contraseña es obligatoria",
                     minLength: {
-                      value: 6,
-                      message: "Debe tener al menos 6 caracteres",
+                      value: 8,
+                      message: "Debe tener al menos 8 caracteres",
                     },
                     maxLength: {
                       value: 30,
                       message: "No puede exceder 30 caracteres",
+                    },
+                    validate: {
+                      uppercase: (value) => /[A-Z]/.test(value) || "Debe incluir al menos una letra mayúscula",
+                      lowercase: (value) => /[a-z]/.test(value) || "Debe incluir al menos una letra minúscula",
+                      number: (value) => /[0-9]/.test(value) || "Debe incluir al menos un número",
                     },
                   })}
                 />
@@ -401,7 +426,7 @@ function Employees() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="emp-telefono" className="block text-sm font-medium text-gray-700 mb-1">
-                  Teléfono: <span className="text-red-500">*</span>
+                  Teléfono: <RequiredMark value={createValues.telefono} />
                 </label>
                 <Input
                   id="emp-telefono"
@@ -422,24 +447,19 @@ function Employees() {
 
               <div>
                 <label htmlFor="emp-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
-                  Especialidad principal: <span className="text-red-500">*</span>
+                  Especialidad principal: <RequiredMark value={createValues.especialidad} />
                 </label>
-                <Input
+                <select
                   id="emp-especialidad"
-                  type="text"
-                  placeholder="Ej. Hipertrofia y Acondicionamiento Físico"
-                  {...registerCreate("especialidad", {
-                    required: "La especialidad es obligatoria",
-                    minLength: {
-                      value: 3,
-                      message: "Debe tener al menos 3 caracteres",
-                    },
-                    maxLength: {
-                      value: 60,
-                      message: "No puede exceder 60 caracteres",
-                    },
-                  })}
-                />
+                  defaultValue=""
+                  className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs"
+                  {...registerCreate("especialidad", { required: "La especialidad es obligatoria" })}
+                >
+                  <option value="" disabled>Selecciona una especialidad</option>
+                  {specialties.map((specialty) => (
+                    <option key={specialty.id} value={String(specialty.id)}>{specialty.nombre}</option>
+                  ))}
+                </select>
                 {errorsCreate.especialidad && (
                   <p className="text-xs text-red-600 mt-1">{errorsCreate.especialidad.message}</p>
                 )}
@@ -448,7 +468,7 @@ function Employees() {
 
             <div>
               <label htmlFor="emp-biografia" className="block text-sm font-medium text-gray-700 mb-1">
-                Biografía / Experiencia: <span className="text-red-500">*</span>
+                Biografía / Experiencia: <RequiredMark value={createValues.biografia} />
               </label>
               <textarea
                 id="emp-biografia"
@@ -547,7 +567,7 @@ function Employees() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="edit-emp-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                    Nombre: <span className="text-red-500">*</span>
+                    Nombre: <RequiredMark value={editValues.nombre} />
                   </label>
                   <Input
                     id="edit-emp-nombre"
@@ -572,7 +592,7 @@ function Employees() {
 
                 <div>
                   <label htmlFor="edit-emp-apellidos" className="block text-sm font-medium text-gray-700 mb-1">
-                    Apellidos: <span className="text-red-500">*</span>
+                    Apellidos: <RequiredMark value={editValues.apellidos} />
                   </label>
                   <Input
                     id="edit-emp-apellidos"
@@ -599,7 +619,7 @@ function Employees() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="edit-emp-telefono" className="block text-sm font-medium text-gray-700 mb-1">
-                    Teléfono: <span className="text-red-500">*</span>
+                    Teléfono: <RequiredMark value={editValues.telefono} />
                   </label>
                   <Input
                     id="edit-emp-telefono"
@@ -633,7 +653,7 @@ function Employees() {
 
               <div>
                 <label htmlFor="edit-emp-biografia" className="block text-sm font-medium text-gray-700 mb-1">
-                  Biografía / Experiencia: <span className="text-red-500">*</span>
+                  Biografía / Experiencia: <RequiredMark value={editValues.biografia} />
                 </label>
                 <textarea
                   id="edit-emp-biografia"
@@ -722,18 +742,20 @@ function Employees() {
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {employees.map((employee, index) => {
+            const employeeUser = employee.usuario || {};
             const fullName =
               [
-                employee.nombre || employee.name,
-                employee.apellido || employee.lastname || employee.apellidos,
+                employeeUser.nombre || employee.nombre || employee.name,
+                [employeeUser.primerApellido, employeeUser.segundoApellido].filter(Boolean).join(" ") || employee.apellido || employee.lastname || employee.apellidos,
               ]
                 .filter(Boolean)
                 .join(" ") || "Empleado sin nombre";
 
-            const email = employee.email || employee.correo;
-            const phone = employee.telefono || employee.phone;
+            const email = employeeUser.correo || employee.email || employee.correo;
+            const phone = employeeUser.telefono || employee.telefono || employee.phone;
             const role =
-              employee.especialidad ||
+              employee.especialidad?.nombre ||
+              (typeof employee.especialidad === "string" ? employee.especialidad : "") ||
               employee.specialty ||
               employee.rol ||
               employee.role ||
@@ -869,14 +891,15 @@ function Employees() {
               <div className="flex items-center justify-between gap-2 pr-6">
                 <DialogTitle className="text-xl">
                   {[
-                    selectedEmployee.nombre || selectedEmployee.name,
-                    selectedEmployee.apellido || selectedEmployee.lastname || selectedEmployee.apellidos,
+                    selectedEmployee.usuario?.nombre || selectedEmployee.nombre || selectedEmployee.name,
+                    [selectedEmployee.usuario?.primerApellido, selectedEmployee.usuario?.segundoApellido].filter(Boolean).join(" ") || selectedEmployee.apellido || selectedEmployee.lastname || selectedEmployee.apellidos,
                   ]
                     .filter(Boolean)
                     .join(" ") || "Perfil de Empleado"}
                 </DialogTitle>
                 <Badge variant="info">
-                  {selectedEmployee.especialidad ||
+                  {selectedEmployee.especialidad?.nombre ||
+                    (typeof selectedEmployee.especialidad === "string" ? selectedEmployee.especialidad : "") ||
                     selectedEmployee.specialty ||
                     selectedEmployee.rol ||
                     selectedEmployee.role ||
@@ -912,11 +935,11 @@ function Employees() {
                   </p>
                 )}
 
-                {(selectedEmployee.especialidad || selectedEmployee.specialty) && (
+                {(selectedEmployee.especialidad?.nombre || typeof selectedEmployee.especialidad === "string" || selectedEmployee.specialty) && (
                   <p className="flex items-center gap-2 text-gray-700">
                     <Award className="w-4 h-4 text-indigo-600 shrink-0" />
                     <span className="font-semibold text-gray-900">Especialidad:</span>
-                    <span>{selectedEmployee.especialidad || selectedEmployee.specialty}</span>
+                    <span>{selectedEmployee.especialidad?.nombre || (typeof selectedEmployee.especialidad === "string" ? selectedEmployee.especialidad : selectedEmployee.specialty)}</span>
                   </p>
                 )}
               </div>

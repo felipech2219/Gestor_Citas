@@ -52,6 +52,7 @@ function TrainerSchedule() {
   const [schedules, setSchedules] = useState([]);
   const [restrictions, setRestrictions] = useState([]);
   const [appointments, setAppointments] = useState([]);
+  const [appointmentsError, setAppointmentsError] = useState(null);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState(initialEmployeeId);
   const [selectedDate, setSelectedDate] = useState(initialDate);
 
@@ -60,20 +61,25 @@ function TrainerSchedule() {
 
   useEffect(() => {
     let isMounted = true;
+    const appointmentsRequest = getAppointments()
+      .then((data) => ({ data, error: null }))
+      .catch((err) => ({ data: [], error: err.message || "No se pudieron cargar las citas." }));
 
     Promise.all([
       getEmployees().catch(() => []),
       getSchedules().catch(() => []),
       getRestrictions().catch(() => []),
-      getAppointments().catch(() => []),
+      appointmentsRequest,
     ])
-      .then(([empRes, schedRes, restrRes, appRes]) => {
+      .then(([empRes, schedRes, restrRes, appointmentResult]) => {
         if (!isMounted) return;
 
         setEmployees(Array.isArray(empRes) ? empRes : empRes?.data || []);
         setSchedules(Array.isArray(schedRes) ? schedRes : schedRes?.data || []);
         setRestrictions(Array.isArray(restrRes) ? restrRes : restrRes?.data || []);
+        const appRes = appointmentResult.data;
         setAppointments(Array.isArray(appRes) ? appRes : appRes?.data || []);
+        setAppointmentsError(appointmentResult.error);
         setLoading(false);
       })
       .catch((err) => {
@@ -110,6 +116,7 @@ function TrainerSchedule() {
   };
 
   const filteredSchedules = schedules.filter((item) => {
+    if (item.activo === false) return false;
     const scheduleEmployeeId = item.empleadoId || item.empleado?.id || item.employeeId;
     return effectiveEmployeeId === "all" || scheduleEmployeeId == null || String(scheduleEmployeeId) === String(effectiveEmployeeId);
   }).filter((item) => {
@@ -131,7 +138,7 @@ function TrainerSchedule() {
   const getEmployeeName = (empId) => {
     const found = employees.find((e) => String(e.id || e._id) === String(empId));
     if (!found) return empId ? `Entrenador #${empId}` : "Sin asignar";
-    return [found.nombre || found.name, found.apellido || found.lastname]
+    return [found.usuario?.nombre || found.nombre || found.name, [found.usuario?.primerApellido, found.usuario?.segundoApellido].filter(Boolean).join(" ") || found.apellido || found.lastname]
       .filter(Boolean)
       .join(" ");
   };
@@ -187,10 +194,12 @@ function TrainerSchedule() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">
-            Agenda General
+            {isTrainer ? "Mi Agenda" : "Agenda General"}
           </h1>
           <p className="text-gray-600 mt-1">
-            Modo consulta consolidado de turnos de disponibilidad, restricciones y citas programadas.
+            {isTrainer
+              ? "Consulta tus horarios, restricciones y citas asignadas."
+              : "Modo consulta consolidado de turnos de disponibilidad, restricciones y citas programadas."}
           </p>
         </div>
 
@@ -213,9 +222,10 @@ function TrainerSchedule() {
               <option value="all">Todos los entrenadores</option>
               {employees.map((emp) => (
                 <option key={emp.id || emp._id} value={emp.id || emp._id}>
-                  {[emp.nombre || emp.name, emp.apellido || emp.lastname]
-                    .filter(Boolean)
-                    .join(" ")}
+                  {[
+                    emp.usuario?.nombre || emp.nombre || emp.name,
+                    [emp.usuario?.primerApellido, emp.usuario?.segundoApellido].filter(Boolean).join(" ") || emp.apellido || emp.lastname || emp.apellidos,
+                  ].filter(Boolean).join(" ") || `Entrenador #${emp.id || emp._id}`}
                 </option>
               ))}
             </select>
@@ -254,10 +264,10 @@ function TrainerSchedule() {
                 </div>
               ) : (
                 filteredSchedules.map((item, idx) => {
-                  const empName =
-                    item.empleado?.nombre ||
-                    item.empleadoNombre ||
-                    getEmployeeName(item.empleadoId || item.employeeId);
+                  const scheduleEmployeeId = item.empleadoId || item.empleado?.id || item.employeeId;
+                  const empName = scheduleEmployeeId
+                    ? item.empleado?.usuario?.nombre || item.empleado?.nombre || item.empleadoNombre || getEmployeeName(scheduleEmployeeId)
+                    : "Todos los entrenadores";
 
                   return (
                     <div
@@ -266,10 +276,10 @@ function TrainerSchedule() {
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-semibold text-gray-800">
-                          {item.dia || item.day || item.diaSemana || "Día"}
+                          {item.dia || item.day || item.diaSemana?.nombre || (typeof item.diaSemana === "string" ? item.diaSemana : "Día")}
                         </span>
-                        <span className="text-xs px-2 py-0.5 rounded bg-green-50 text-green-700 font-medium">
-                          Disponible
+                        <span className={`text-xs px-2 py-0.5 rounded font-medium ${item.activo === false ? "bg-gray-100 text-gray-500" : "bg-green-50 text-green-700"}`}>
+                          {item.activo === false ? "Inactivo" : "Disponible"}
                         </span>
                       </div>
                       <p className="text-xs text-gray-600 flex items-center gap-1">
@@ -355,7 +365,7 @@ function TrainerSchedule() {
             <CardContent className="p-4 flex-1 space-y-3">
               {filteredAppointments.length === 0 ? (
                 <div className="p-6 text-center text-xs text-gray-500 border border-dashed rounded-lg">
-                  No hay citas registradas en el sistema actualmente.
+                  {appointmentsError || "No hay citas para la fecha y el entrenador seleccionados."}
                 </div>
               ) : (
                   sortedAppointments.map((item, idx) => {

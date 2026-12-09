@@ -11,6 +11,7 @@ import {
 } from "../services/servicesService";
 import { getSpecialties } from "../services/specialtiesService";
 import DataStatus from "../components/common/DataStatus";
+import RequiredMark from "../components/common/RequiredMark";
 import {
   Card,
   CardHeader,
@@ -75,6 +76,7 @@ function Services() {
     handleSubmit: handleSubmitCreate,
     control: controlCreate,
     reset: resetCreate,
+    watch: watchCreate,
     formState: { errors: errorsCreate },
   } = useForm({
     defaultValues: {
@@ -86,6 +88,7 @@ function Services() {
       imagen: null,
     },
   });
+  const createValues = watchCreate();
 
   // Formulario Editar
   const {
@@ -93,8 +96,10 @@ function Services() {
     handleSubmit: handleSubmitEdit,
     control: controlEdit,
     reset: resetEdit,
+    watch: watchEdit,
     formState: { errors: errorsEdit },
   } = useForm();
+  const editValues = watchEdit();
 
   const fetchServices = useCallback(async () => {
     try {
@@ -285,7 +290,7 @@ function Services() {
           <form onSubmit={handleSubmitCreate(onSubmitCreate)} className="space-y-4 py-2" noValidate>
             <div>
               <label htmlFor="serv-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                Nombre del servicio: <span className="text-red-500">*</span>
+                Nombre del servicio: <RequiredMark value={createValues.nombre} />
               </label>
               <Input
                 id="serv-nombre"
@@ -311,7 +316,7 @@ function Services() {
             {specialties.length > 0 && (
               <div>
                 <label htmlFor="serv-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
-                  Especialidad: <span className="text-red-500">*</span>
+                  Especialidad: <RequiredMark value={createValues.especialidadId} />
                 </label>
                 <select
                   id="serv-especialidad"
@@ -336,7 +341,7 @@ function Services() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="serv-precio" className="block text-sm font-medium text-gray-700 mb-1">
-                  Precio base ($): <span className="text-red-500">*</span>
+                  Precio base ($): <RequiredMark value={createValues.precio} />
                 </label>
                 <Input
                   id="serv-precio"
@@ -362,7 +367,7 @@ function Services() {
 
               <div>
                 <label htmlFor="serv-duracion" className="block text-sm font-medium text-gray-700 mb-1">
-                  Duración (minutos): <span className="text-red-500">*</span>
+                  Duración (minutos): <RequiredMark value={createValues.duracion} />
                 </label>
                 <Input
                   id="serv-duracion"
@@ -388,7 +393,7 @@ function Services() {
 
             <div>
               <label htmlFor="serv-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
-                Descripción: <span className="text-red-500">*</span>
+                Descripción: <RequiredMark value={createValues.descripcion} />
               </label>
               <textarea
                 id="serv-descripcion"
@@ -471,7 +476,7 @@ function Services() {
             <form onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-4 py-2" noValidate>
               <div>
                 <label htmlFor="edit-serv-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombre del servicio: <span className="text-red-500">*</span>
+                  Nombre del servicio: <RequiredMark value={editValues.nombre} />
                 </label>
                 <Input
                   id="edit-serv-nombre"
@@ -497,7 +502,7 @@ function Services() {
               {specialties.length > 0 && (
                 <div>
                   <label htmlFor="edit-serv-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
-                    Especialidad: <span className="text-red-500">*</span>
+                    Especialidad: <RequiredMark value={editValues.especialidadId} />
                   </label>
                   <select
                     id="edit-serv-especialidad"
@@ -521,7 +526,7 @@ function Services() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="edit-serv-precio" className="block text-sm font-medium text-gray-700 mb-1">
-                    Precio base ($): <span className="text-red-500">*</span>
+                    Precio base ($): <RequiredMark value={editValues.precio} />
                   </label>
                   <Input
                     id="edit-serv-precio"
@@ -547,7 +552,7 @@ function Services() {
 
                 <div>
                   <label htmlFor="edit-serv-duracion" className="block text-sm font-medium text-gray-700 mb-1">
-                    Duración (minutos): <span className="text-red-500">*</span>
+                    Duración (minutos): <RequiredMark value={editValues.duracion} />
                   </label>
                   <Input
                     id="edit-serv-duracion"
@@ -573,7 +578,7 @@ function Services() {
 
               <div>
                 <label htmlFor="edit-serv-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
-                  Descripción: <span className="text-red-500">*</span>
+                  Descripción: <RequiredMark value={editValues.descripcion} />
                 </label>
                 <textarea
                   id="edit-serv-descripcion"

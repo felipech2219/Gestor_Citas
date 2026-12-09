@@ -8,6 +8,7 @@ import {
   toggleExtraStatus,
 } from "../services/extrasService";
 import DataStatus from "../components/common/DataStatus";
+import RequiredMark from "../components/common/RequiredMark";
 import {
   Card,
   CardHeader,
@@ -63,6 +64,7 @@ function Extras() {
     register: registerCreate,
     handleSubmit: handleSubmitCreate,
     reset: resetCreate,
+    watch: watchCreate,
     formState: { errors: errorsCreate },
   } = useForm({
     defaultValues: {
@@ -71,14 +73,17 @@ function Extras() {
       precio: "",
     },
   });
+  const createValues = watchCreate();
 
   // Formulario Editar
   const {
     register: registerEdit,
     handleSubmit: handleSubmitEdit,
     reset: resetEdit,
+    watch: watchEdit,
     formState: { errors: errorsEdit },
   } = useForm();
+  const editValues = watchEdit();
 
   const fetchExtras = useCallback(async () => {
     try {
@@ -225,7 +230,7 @@ function Extras() {
           <form onSubmit={handleSubmitCreate(onSubmitCreate)} className="space-y-4 py-2" noValidate>
             <div>
               <label htmlFor="extra-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                Nombre del adicional: <span className="text-red-500">*</span>
+                Nombre del adicional: <RequiredMark value={createValues.nombre} />
               </label>
               <Input
                 id="extra-nombre"
@@ -250,7 +255,7 @@ function Extras() {
 
             <div>
               <label htmlFor="extra-precio" className="block text-sm font-medium text-gray-700 mb-1">
-                Precio adicional ($): <span className="text-red-500">*</span>
+                Precio adicional ($): <RequiredMark value={createValues.precio} />
               </label>
               <Input
                 id="extra-precio"
@@ -276,7 +281,7 @@ function Extras() {
 
             <div>
               <label htmlFor="extra-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
-                Descripción: <span className="text-red-500">*</span>
+                Descripción: <RequiredMark value={createValues.descripcion} />
               </label>
               <textarea
                 id="extra-descripcion"
@@ -338,7 +343,7 @@ function Extras() {
             <form onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-4 py-2" noValidate>
               <div>
                 <label htmlFor="edit-extra-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombre del adicional: <span className="text-red-500">*</span>
+                  Nombre del adicional: <RequiredMark value={editValues.nombre} />
                 </label>
                 <Input
                   id="edit-extra-nombre"
@@ -363,7 +368,7 @@ function Extras() {
 
               <div>
                 <label htmlFor="edit-extra-precio" className="block text-sm font-medium text-gray-700 mb-1">
-                  Precio adicional ($): <span className="text-red-500">*</span>
+                  Precio adicional ($): <RequiredMark value={editValues.precio} />
                 </label>
                 <Input
                   id="edit-extra-precio"
@@ -389,7 +394,7 @@ function Extras() {
 
               <div>
                 <label htmlFor="edit-extra-descripcion" className="block text-sm font-medium text-gray-700 mb-1">
-                  Descripción: <span className="text-red-500">*</span>
+                  Descripción: <RequiredMark value={editValues.descripcion} />
                 </label>
                 <textarea
                   id="edit-extra-descripcion"

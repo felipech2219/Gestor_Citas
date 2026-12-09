@@ -18,6 +18,7 @@ import { getAppointmentStatuses } from "../services/appointmentStatusesService";
 import { getSchedules } from "../services/schedulesService";
 import { getRestrictions } from "../services/restrictionsService";
 import DataStatus from "../components/common/DataStatus";
+import RequiredMark from "../components/common/RequiredMark";
 import {
   Card,
   CardHeader,
@@ -71,6 +72,12 @@ function getWeekDayNumber(dateStr) {
   return day === 0 ? 7 : day;
 }
 
+function getTodayLocalDate() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+}
+
 // Genera slots de tiempo cada 30 minutos entre start y end
 function generateTimeSlots(startHHmm, endHHmm) {
   const slots = [];
@@ -89,12 +96,41 @@ function generateTimeSlots(startHHmm, endHHmm) {
   return slots;
 }
 
+function getAppointmentDate(appointment) {
+  const value = appointment.fecha || appointment.date || appointment.fechaHora;
+  return value ? String(value).split("T")[0] : "";
+}
+
+function getAppointmentTime(appointment, key) {
+  const value = appointment[key] || appointment[key === "horaInicio" ? "hora" : "horaFin"] || "";
+  return String(value).substring(0, 5);
+}
+
+function isCanceledAppointment(appointment) {
+  const status = appointment.estadoCita || appointment.estado || appointment.status || {};
+  const name = typeof status === "string" ? status : status.nombre || status.name || "";
+  return name.toLowerCase() === "cancelada" || name.toLowerCase() === "cancelled";
+}
+
+function getEmployeeOptionLabel(employee) {
+  const user = employee.usuario || {};
+  const firstName = user.nombre || employee.nombre || employee.name;
+  const lastName = [user.primerApellido, user.segundoApellido].filter(Boolean).join(" ") || employee.apellido || employee.lastname || employee.apellidos;
+  const fullName = [firstName, lastName].filter(Boolean).join(" ");
+  const specialty = typeof employee.especialidad === "object"
+    ? employee.especialidad?.nombre
+    : employee.especialidad;
+  return `${fullName || `Entrenador #${employee.id || employee._id}`}${specialty ? ` (${specialty})` : ""}`;
+}
+
 function Appointments() {
   const { user, hasRole } = useAuth();
   const isAdmin = hasRole(["Administrador"]);
-  const canManage = hasRole(["Administrador", "Cliente", "Entrenador"]);
+  const isTrainer = hasRole(["Entrenador", "Empleado"]);
+  const canManage = hasRole(["Administrador", "Cliente"]);
 
   const [appointments, setAppointments] = useState([]);
+  const [availabilityAppointments, setAvailabilityAppointments] = useState([]);
   const [services, setServices] = useState([]);
   const [extras, setExtras] = useState([]);
   const [employees, setEmployees] = useState([]);
@@ -105,6 +141,7 @@ function Appointments() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [appointmentDateFilter, setAppointmentDateFilter] = useState("");
 
   // Modales
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -150,6 +187,7 @@ function Appointments() {
 
   // Watchers para Crear
   const createServicioId = watchCreate("servicioId");
+  const createClienteId = watchCreate("clienteId");
   const createEmpleadoId = watchCreate("empleadoId");
   const createFecha = watchCreate("fecha");
   const createAdicionales = watchCreate("adicionales") || [];
@@ -157,10 +195,20 @@ function Appointments() {
 
   // Watchers para Editar
   const editServicioId = watchEdit("servicioId");
+  const editClienteId = watchEdit("clienteId");
   const editEmpleadoId = watchEdit("empleadoId");
   const editFecha = watchEdit("fecha");
   const editAdicionales = watchEdit("adicionales") || [];
   const editHoraInicio = watchEdit("horaInicio");
+
+  const completionStatus = statuses.find((status) => status.nombre?.toLowerCase() === "completada") ||
+    statuses.find((status) => status.nombre?.toLowerCase() === "finalizada");
+  const changeableStatuses = [
+    statuses.find((status) => status.nombre?.toLowerCase() === "pendiente"),
+    statuses.find((status) => status.nombre?.toLowerCase() === "confirmada"),
+    completionStatus,
+    statuses.find((status) => status.nombre?.toLowerCase() === "cancelada"),
+  ].filter(Boolean);
 
   // Cálculos automáticos para Crear
   const createServiceObj = useMemo(() => {
@@ -216,30 +264,6 @@ function Appointments() {
     return calculateEndTime(editHoraInicio, editDuration);
   }, [editHoraInicio, editDuration]);
 
-  const selectedExtrasObjs = useMemo(() => {
-    const ids = Array.isArray(selectedAdicionales)
-      ? selectedAdicionales
-      : [selectedAdicionales];
-    return extras.filter((ex) => ids.map(String).includes(String(ex.id || ex._id)));
-  }, [extras, selectedAdicionales]);
-
-  const { totalCost, totalDuration } = useMemo(() => {
-    let cost = 0;
-    let duration = 0;
-
-    if (selectedServiceObj) {
-      cost += Number(selectedServiceObj.precio ?? selectedServiceObj.price ?? 0);
-      duration += Number(selectedServiceObj.duracion ?? selectedServiceObj.duration ?? 0);
-    }
-
-    selectedExtrasObjs.forEach((extra) => {
-      cost += Number(extra.precio ?? extra.price ?? 0);
-      duration += Number(extra.duracion ?? extra.duration ?? 0);
-    });
-
-    return { totalCost: cost, totalDuration: duration };
-  }, [selectedServiceObj, selectedExtrasObjs]);
-
   // Helper de cálculo de disponibilidad basado en horarios de atención, restricciones y citas de la API
   const computeAvailableSlots = useCallback(
     (fecha, empleadoId, duracionMinutos, excludeCitaId = null) => {
@@ -272,12 +296,12 @@ function Appointments() {
       }
 
       // 3. Filtrar citas existentes del empleado en esa fecha que bloqueen disponibilidad
-      const dateAppointments = appointments.filter((apt) => {
+      const dateAppointments = availabilityAppointments.filter((apt) => {
         const aptId = apt.id || apt._id;
         if (excludeCitaId && Number(aptId) === Number(excludeCitaId)) return false;
-        const aptEmpId = apt.empleadoId || apt.empleado?.id;
-        const aptFecha = apt.fecha ? apt.fecha.split("T")[0] : "";
-        const bloquea = apt.estadoCita?.bloqueaDisponibilidad !== false && apt.estadoCita?.nombre !== "Cancelada";
+        const aptEmpId = apt.empleadoId || apt.empleado?.id || apt.entrenadorId || apt.entrenador?.id;
+        const aptFecha = getAppointmentDate(apt);
+        const bloquea = !isCanceledAppointment(apt);
         return Number(aptEmpId) === Number(empleadoId) && aptFecha === fecha && bloquea;
       });
 
@@ -307,8 +331,8 @@ function Appointments() {
 
           // Validar contra citas existentes del entrenador
           const overlapsAppointment = dateAppointments.some((apt) => {
-            const aStart = (apt.horaInicio || "").substring(0, 5);
-            const aEnd = (apt.horaFin || "").substring(0, 5);
+            const aStart = getAppointmentTime(apt, "horaInicio");
+            const aEnd = getAppointmentTime(apt, "horaFin");
             return slotStart < aEnd && slotEnd > aStart;
           });
           if (overlapsAppointment) return;
@@ -319,13 +343,31 @@ function Appointments() {
 
       return Array.from(new Set(validSlots)).sort();
     },
-    [schedules, restrictions, appointments]
+    [schedules, restrictions, availabilityAppointments]
   );
 
   // Slots disponibles para el formulario Crear
   const createAvailableSlots = useMemo(() => {
     return computeAvailableSlots(createFecha, createEmpleadoId, createDuration);
   }, [computeAvailableSlots, createFecha, createEmpleadoId, createDuration]);
+
+  const createAvailabilityMessage = useMemo(() => {
+    if (!createFecha || !createEmpleadoId || createAvailableSlots.length > 0) return "";
+    const dayNumber = getWeekDayNumber(createFecha);
+    const hasSchedule = schedules.some((schedule) => {
+      const scheduleDay = schedule.diaSemana?.numeroOrden ?? schedule.diaSemanaId;
+      return schedule.activo !== false && Number(scheduleDay) === Number(dayNumber);
+    });
+    if (!hasSchedule) return "No hay horarios de atención configurados para el día seleccionado.";
+    const hasAllDayRestriction = restrictions.some((restriction) => {
+      const restrictionDate = restriction.fecha ? restriction.fecha.split("T")[0] : "";
+      const restrictionEmployeeId = restriction.empleadoId || restriction.empleado?.id;
+      const appliesToEmployee = !restrictionEmployeeId || Number(restrictionEmployeeId) === Number(createEmpleadoId);
+      return restriction.activo !== false && restrictionDate === createFecha && appliesToEmployee && restriction.todoElDia;
+    });
+    if (hasAllDayRestriction) return "El entrenador tiene una restricción de día completo en esta fecha.";
+    return "No hay espacios disponibles para la duración del servicio en esta fecha.";
+  }, [createFecha, createEmpleadoId, createAvailableSlots, schedules, restrictions]);
 
   // Slots disponibles para el formulario Editar
   const editAvailableSlots = useMemo(() => {
@@ -347,11 +389,26 @@ function Appointments() {
         getRestrictions().catch(() => []),
       ]);
 
-      setAppointments(Array.isArray(appRes) ? appRes : appRes?.data || []);
+      const appointmentItems = Array.isArray(appRes) ? appRes : appRes?.data || [];
+      setAvailabilityAppointments(appointmentItems);
+      const employeeItems = Array.isArray(empRes) ? empRes : empRes?.data || [];
+      const ownEmployee = employeeItems.find((employee) =>
+        String(employee.usuarioId || employee.usuario?.id || "") === String(user?.id || "")
+      );
+      const ownEmployeeId = user?.empleadoId || user?.empleado?.id || ownEmployee?.id;
+      const visibleAppointments = isAdmin
+        ? appointmentItems
+        : hasRole(["Cliente"])
+        ? appointmentItems.filter((appointment) => String(appointment.clienteId || appointment.cliente?.id || "") === String(user?.id || ""))
+        : hasRole(["Entrenador", "Empleado"]) && ownEmployeeId
+        ? appointmentItems.filter((appointment) => String(appointment.empleadoId || appointment.empleado?.id || "") === String(ownEmployeeId))
+        : [];
+      setAppointments(visibleAppointments);
       setServices(Array.isArray(servRes) ? servRes : servRes?.data || []);
       setExtras(Array.isArray(extRes) ? extRes : extRes?.data || []);
-      setEmployees(Array.isArray(empRes) ? empRes : empRes?.data || []);
-      setClients(Array.isArray(cliRes) ? cliRes : cliRes?.data || []);
+      setEmployees(employeeItems);
+      const clientItems = Array.isArray(cliRes) ? cliRes : cliRes?.data || [];
+      setClients(isAdmin ? clientItems : hasRole(["Cliente"]) && user?.id ? [user] : []);
       setStatuses(Array.isArray(statusRes) ? statusRes : statusRes?.data || []);
       setSchedules(Array.isArray(schedRes) ? schedRes : schedRes?.data || []);
       setRestrictions(Array.isArray(restrRes) ? restrRes : restrRes?.data || []);
@@ -361,7 +418,7 @@ function Appointments() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [hasRole, isAdmin, user]);
 
   useEffect(() => {
     fetchData();
@@ -374,6 +431,18 @@ function Appointments() {
     try {
       const targetDuration = createDuration || 60;
       const calculatedEnd = createHoraFin || calculateEndTime(data.horaInicio, targetDuration);
+
+      const hasLocalConflict = availabilityAppointments.some((appointment) => {
+        const employeeId = appointment.empleadoId || appointment.empleado?.id || appointment.entrenadorId || appointment.entrenador?.id;
+        if (Number(employeeId) !== Number(data.empleadoId) || getAppointmentDate(appointment) !== data.fecha || isCanceledAppointment(appointment)) return false;
+        const start = getAppointmentTime(appointment, "horaInicio");
+        const end = getAppointmentTime(appointment, "horaFin") || calculateEndTime(start, appointment.duracionMinutos || 0);
+        return start && end && data.horaInicio < end && calculatedEnd > start;
+      });
+      if (hasLocalConflict) {
+        setFormError("El entrenador ya tiene una cita que se cruza con ese horario. Selecciona otro espacio.");
+        return;
+      }
 
       // 1. Validar disponibilidad con endpoint de la API
       const availCheck = await checkAppointmentAvailability({
@@ -471,6 +540,20 @@ function Appointments() {
       const durMin = editDuration || editingAppointment.duracionMinutos || 60;
       const hFin = editHoraFin || calculateEndTime(data.horaInicio, durMin);
 
+      const hasLocalConflict = availabilityAppointments.some((appointment) => {
+        const appointmentId = appointment.id || appointment._id;
+        if (String(appointmentId) === String(targetId)) return false;
+        const employeeId = appointment.empleadoId || appointment.empleado?.id || appointment.entrenadorId || appointment.entrenador?.id;
+        if (Number(employeeId) !== Number(data.empleadoId) || getAppointmentDate(appointment) !== data.fecha || isCanceledAppointment(appointment)) return false;
+        const start = getAppointmentTime(appointment, "horaInicio");
+        const end = getAppointmentTime(appointment, "horaFin") || calculateEndTime(start, appointment.duracionMinutos || 0);
+        return start && end && data.horaInicio < end && hFin > start;
+      });
+      if (hasLocalConflict) {
+        setFormError("El entrenador ya tiene una cita que se cruza con ese horario. Selecciona otro espacio.");
+        return;
+      }
+
       // 1. Validar disponibilidad con endpoint de la API excluyendo la cita actual
       const availCheck = await checkAppointmentAvailability({
         empleadoId: Number(data.empleadoId),
@@ -547,7 +630,8 @@ function Appointments() {
   const handleOpenStatus = (apt) => {
     setStatusAppointment(apt);
     const currStat = apt.estadoCitaId || apt.estadoCita?.id || (statuses[0]?.id ? String(statuses[0].id) : "");
-    setNewStatusId(String(currStat));
+    const currentAllowedStatus = changeableStatuses.find((status) => String(status.id) === String(currStat));
+    setNewStatusId(String(currentAllowedStatus?.id || changeableStatuses[0]?.id || ""));
     setFormError(null);
   };
 
@@ -570,6 +654,11 @@ function Appointments() {
     }
   };
 
+  const filteredAppointments = useMemo(() => {
+    if (!appointmentDateFilter) return appointments;
+    return appointments.filter((appointment) => getAppointmentDate(appointment) === appointmentDateFilter);
+  }, [appointments, appointmentDateFilter]);
+
   return (
     <section className="w-full">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -580,15 +669,20 @@ function Appointments() {
           </p>
         </div>
 
-        {canManage && (
-          <Button onClick={() => {
-            setFormError(null);
-            setIsCreateOpen(true);
-          }} className="self-start sm:self-auto">
-            <PlusCircle className="w-4 h-4 mr-1.5" />
-            Nueva Cita
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="appointments-date-filter" className="text-sm font-medium text-gray-600">Fecha:</label>
+          <Input id="appointments-date-filter" type="date" value={appointmentDateFilter} onChange={(event) => setAppointmentDateFilter(event.target.value)} className="w-auto" />
+          {appointmentDateFilter && <Button type="button" variant="outline" onClick={() => setAppointmentDateFilter("")}>Todas las fechas</Button>}
+          {canManage && (
+            <Button onClick={() => {
+              setFormError(null);
+              setIsCreateOpen(true);
+            }} className="self-start sm:self-auto">
+              <PlusCircle className="w-4 h-4 mr-1.5" />
+              Nueva Cita
+            </Button>
+          )}
+        </div>
       </div>
 
       {notification && (
@@ -618,7 +712,7 @@ function Appointments() {
             {/* Selección de Cliente */}
             <div>
               <label htmlFor="create-cita-cliente" className="block text-sm font-medium text-gray-700 mb-1">
-                Cliente: <span className="text-red-500">*</span>
+                Cliente: <RequiredMark value={createClienteId} />
               </label>
               <select
                 id="create-cita-cliente"
@@ -642,7 +736,7 @@ function Appointments() {
             {/* Servicio Principal */}
             <div>
               <label htmlFor="create-cita-servicio" className="block text-sm font-medium text-gray-700 mb-1">
-                Servicio Principal: <span className="text-red-500">*</span>
+                Servicio Principal: <RequiredMark value={createServicioId} />
               </label>
               <select
                 id="create-cita-servicio"
@@ -701,7 +795,7 @@ function Appointments() {
             {/* Empleado / Entrenador */}
             <div>
               <label htmlFor="create-cita-empleado" className="block text-sm font-medium text-gray-700 mb-1">
-                Entrenador / Empleado: <span className="text-red-500">*</span>
+                Entrenador / Empleado: <RequiredMark value={createEmpleadoId} />
               </label>
               <select
                 id="create-cita-empleado"
@@ -713,8 +807,7 @@ function Appointments() {
                 <option value="">-- Seleccionar entrenador --</option>
                 {employees.map((emp) => (
                   <option key={emp.id || emp._id} value={emp.id || emp._id}>
-                    {[emp.nombre || emp.name, emp.apellido || emp.lastname].filter(Boolean).join(" ")}
-                    {emp.especialidad?.nombre || emp.especialidad ? ` (${emp.especialidad?.nombre || emp.especialidad})` : ""}
+                    {getEmployeeOptionLabel(emp)}
                   </option>
                 ))}
               </select>
@@ -727,13 +820,15 @@ function Appointments() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="create-cita-fecha" className="block text-sm font-medium text-gray-700 mb-1">
-                  Fecha: <span className="text-red-500">*</span>
+                  Fecha: <RequiredMark value={createFecha} />
                 </label>
                 <Input
                   id="create-cita-fecha"
                   type="date"
+                  min={getTodayLocalDate()}
                   {...registerCreate("fecha", {
                     required: "La fecha es obligatoria",
+                    validate: (value) => value >= getTodayLocalDate() || "No se pueden agendar citas en fechas pasadas",
                   })}
                 />
                 {errorsCreate.fecha && (
@@ -743,7 +838,7 @@ function Appointments() {
 
               <div>
                 <label htmlFor="create-cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
-                  Hora de inicio (Disponible): <span className="text-red-500">*</span>
+                  Hora de inicio (Disponible): <RequiredMark value={createHoraInicio} />
                 </label>
                 {createFecha && createEmpleadoId ? (
                   createAvailableSlots.length > 0 ? (
@@ -763,7 +858,7 @@ function Appointments() {
                     </select>
                   ) : (
                     <div className="text-xs text-amber-700 bg-amber-50 p-2 rounded border border-amber-200">
-                      No hay horarios disponibles para esta fecha/entrenador (fuera de horario o restricción activa).
+                      {createAvailabilityMessage}
                     </div>
                   )
                 ) : (
@@ -859,7 +954,7 @@ function Appointments() {
             <form onSubmit={handleSubmitEdit(onSubmitEdit)} className="space-y-4 py-2" noValidate>
               <div>
                 <label htmlFor="edit-cita-cliente" className="block text-sm font-medium text-gray-700 mb-1">
-                  Cliente: <span className="text-red-500">*</span>
+                  Cliente: <RequiredMark value={editClienteId} />
                 </label>
                 <select
                   id="edit-cita-cliente"
@@ -882,7 +977,7 @@ function Appointments() {
 
               <div>
                 <label htmlFor="edit-cita-servicio" className="block text-sm font-medium text-gray-700 mb-1">
-                  Servicio Principal: <span className="text-red-500">*</span>
+                  Servicio Principal: <RequiredMark value={editServicioId} />
                 </label>
                 <select
                   id="edit-cita-servicio"
@@ -935,7 +1030,7 @@ function Appointments() {
 
               <div>
                 <label htmlFor="edit-cita-empleado" className="block text-sm font-medium text-gray-700 mb-1">
-                  Entrenador / Empleado: <span className="text-red-500">*</span>
+                  Entrenador / Empleado: <RequiredMark value={editEmpleadoId} />
                 </label>
                 <select
                   id="edit-cita-empleado"
@@ -947,8 +1042,7 @@ function Appointments() {
                   <option value="">-- Seleccionar entrenador --</option>
                   {employees.map((emp) => (
                     <option key={emp.id || emp._id} value={emp.id || emp._id}>
-                      {[emp.nombre || emp.name, emp.apellido || emp.lastname].filter(Boolean).join(" ")}
-                      {emp.especialidad?.nombre || emp.especialidad ? ` (${emp.especialidad?.nombre || emp.especialidad})` : ""}
+                      {getEmployeeOptionLabel(emp)}
                     </option>
                   ))}
                 </select>
@@ -960,7 +1054,7 @@ function Appointments() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="edit-cita-fecha" className="block text-sm font-medium text-gray-700 mb-1">
-                    Fecha: <span className="text-red-500">*</span>
+                    Fecha: <RequiredMark value={editFecha} />
                   </label>
                   <Input
                     id="edit-cita-fecha"
@@ -976,7 +1070,7 @@ function Appointments() {
 
                 <div>
                   <label htmlFor="edit-cita-hora" className="block text-sm font-medium text-gray-700 mb-1">
-                    Hora de inicio (Disponible): <span className="text-red-500">*</span>
+                    Hora de inicio (Disponible): <RequiredMark value={editHoraInicio} />
                   </label>
                   {editFecha && editEmpleadoId ? (
                     editAvailableSlots.length > 0 ? (
@@ -1083,7 +1177,7 @@ function Appointments() {
             <form onSubmit={onSubmitCancel} className="space-y-4 py-2">
               <div>
                 <label htmlFor="cancel-reason" className="block text-sm font-medium text-gray-700 mb-1">
-                  Motivo de cancelación: <span className="text-red-500">*</span>
+                  Motivo de cancelación: <RequiredMark value={cancelReason} />
                 </label>
                 <textarea
                   id="cancel-reason"
@@ -1130,7 +1224,7 @@ function Appointments() {
               Cambiar Estado de la Cita
             </DialogTitle>
             <DialogDescription>
-              Selecciona el nuevo estado administrativo para esta cita.
+              Selecciona el estado de la cita.
             </DialogDescription>
           </DialogHeader>
 
@@ -1138,7 +1232,7 @@ function Appointments() {
             <form onSubmit={onSubmitStatus} className="space-y-4 py-2">
               <div>
                 <label htmlFor="select-status" className="block text-sm font-medium text-gray-700 mb-1">
-                  Nuevo Estado: <span className="text-red-500">*</span>
+                  Nuevo Estado: <RequiredMark value={newStatusId} />
                 </label>
                 <select
                   id="select-status"
@@ -1148,9 +1242,9 @@ function Appointments() {
                   className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600"
                 >
                   <option value="">-- Seleccionar estado --</option>
-                  {statuses.map((st) => (
+                  {changeableStatuses.map((st) => (
                     <option key={st.id} value={st.id}>
-                      {st.nombre}
+                      {st.nombre?.toLowerCase() === "finalizada" ? "Completada" : st.nombre}
                     </option>
                   ))}
                 </select>
@@ -1292,12 +1386,12 @@ function Appointments() {
       <DataStatus
         loading={loading}
         error={error}
-        empty={appointments.length === 0}
+        empty={filteredAppointments.length === 0}
         loadingMessage="Cargando citas..."
-        emptyMessage="No hay citas agendadas en este momento."
+        emptyMessage={appointmentDateFilter ? "No hay citas para la fecha seleccionada." : "No hay citas agendadas en este momento."}
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {appointments.map((item, index) => {
+          {filteredAppointments.map((item, index) => {
             const clientName =
               [
                 item.cliente?.nombre,
@@ -1391,7 +1485,7 @@ function Appointments() {
                       <Eye className="w-3.5 h-3.5 mr-1" />
                       Detalle
                     </Button>
-                    {!isCancelled && (
+                    {isAdmin && !isCancelled && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -1404,28 +1498,28 @@ function Appointments() {
                     )}
                   </div>
 
-                  {!isCancelled && (
+                  {(isAdmin || isTrainer) && (
                     <div className="flex w-full gap-2 pt-1 border-t border-gray-100">
-                      {isAdmin && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="flex-1 text-xs text-gray-700 hover:bg-gray-100"
+                        onClick={() => handleOpenStatus(item)}
+                      >
+                        <RefreshCw className="w-3.5 h-3.5 mr-1 text-indigo-600" />
+                        Cambiar estado
+                      </Button>
+                      {isAdmin && !isCancelled && (
                         <Button
-                          variant="ghost"
+                          variant="destructive"
                           size="sm"
-                          className="flex-1 text-xs text-gray-700 hover:bg-gray-100"
-                          onClick={() => handleOpenStatus(item)}
+                          className="flex-1 text-xs"
+                          onClick={() => handleOpenCancel(item)}
                         >
-                          <RefreshCw className="w-3.5 h-3.5 mr-1 text-indigo-600" />
-                          Estado
+                          <XCircle className="w-3.5 h-3.5 mr-1" />
+                          Cancelar
                         </Button>
                       )}
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="flex-1 text-xs"
-                        onClick={() => handleOpenCancel(item)}
-                      >
-                        <XCircle className="w-3.5 h-3.5 mr-1" />
-                        Cancelar
-                      </Button>
                     </div>
                   )}
                 </CardFooter>

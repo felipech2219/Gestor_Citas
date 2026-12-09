@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate } from "react-router-dom";
 import { registerRequest } from "../auth/authService";
+import RequiredMark from "../components/common/RequiredMark";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ function RegisterPage() {
   });
 
   const passwordValue = watch("password");
+  const registerValues = watch();
 
   const onSubmit = async (data) => {
     setIsSubmitting(true);
@@ -92,7 +94,7 @@ function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="reg-nombre" className="block text-sm font-medium text-gray-700 mb-1">
-                  Nombre: <span className="text-red-500">*</span>
+                  Nombre: <RequiredMark value={registerValues.nombre} />
                 </label>
                 <Input
                   id="reg-nombre"
@@ -117,7 +119,7 @@ function RegisterPage() {
 
               <div>
                 <label htmlFor="reg-apellidos" className="block text-sm font-medium text-gray-700 mb-1">
-                  Apellidos: <span className="text-red-500">*</span>
+                  Apellidos: <RequiredMark value={registerValues.apellidos} />
                 </label>
                 <Input
                   id="reg-apellidos"
@@ -143,7 +145,7 @@ function RegisterPage() {
 
             <div>
               <label htmlFor="reg-email" className="block text-sm font-medium text-gray-700 mb-1">
-                Correo electrónico: <span className="text-red-500">*</span>
+                Correo electrónico: <RequiredMark value={registerValues.email} />
               </label>
               <Input
                 id="reg-email"
@@ -164,7 +166,7 @@ function RegisterPage() {
 
             <div>
               <label htmlFor="reg-telefono" className="block text-sm font-medium text-gray-700 mb-1">
-                Teléfono: <span className="text-red-500">*</span>
+                Teléfono: <RequiredMark value={registerValues.telefono} />
               </label>
               <Input
                 id="reg-telefono"
@@ -186,7 +188,7 @@ function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label htmlFor="reg-password" className="block text-sm font-medium text-gray-700 mb-1">
-                  Contraseña: <span className="text-red-500">*</span>
+                  Contraseña: <RequiredMark value={registerValues.password} />
                 </label>
                 <Input
                   id="reg-password"
@@ -219,7 +221,7 @@ function RegisterPage() {
 
               <div>
                 <label htmlFor="reg-confirmPassword" className="block text-sm font-medium text-gray-700 mb-1">
-                  Confirmar contraseña: <span className="text-red-500">*</span>
+                  Confirmar contraseña: <RequiredMark value={registerValues.confirmPassword} />
                 </label>
                 <Input
                   id="reg-confirmPassword"

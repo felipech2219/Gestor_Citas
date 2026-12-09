@@ -8,10 +8,12 @@ export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
  */
 export async function getResource(endpoint, fallbackEndpoint = null, errorMessage = "Error al obtener los datos") {
   try {
-    let response = await fetch(`${API_URL}${endpoint}`);
+    const token = typeof localStorage !== "undefined" ? localStorage.getItem("token") : null;
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    let response = await fetch(`${API_URL}${endpoint}`, { headers });
 
     if (response.status === 404 && fallbackEndpoint) {
-      response = await fetch(`${API_URL}${fallbackEndpoint}`);
+      response = await fetch(`${API_URL}${fallbackEndpoint}`, { headers });
     }
 
     if (!response.ok) {
@@ -19,6 +21,10 @@ export async function getResource(endpoint, fallbackEndpoint = null, errorMessag
       try {
         const errJson = await response.json();
         if (errJson?.message) serverMsg = errJson.message;
+        if (Array.isArray(errJson?.validationErrors) && errJson.validationErrors.length) {
+          const details = errJson.validationErrors.map((issue) => `${issue.field}: ${issue.message}`).join("; ");
+          serverMsg = `${serverMsg}: ${details}`;
+        }
       } catch {
         // Ignorar fallo de parseo
       }
@@ -69,6 +75,10 @@ export async function postResource(endpoint, data, fallbackEndpoint = null, erro
       try {
         const errJson = await response.json();
         if (errJson?.message) serverMsg = errJson.message;
+        if (Array.isArray(errJson?.validationErrors) && errJson.validationErrors.length) {
+          const details = errJson.validationErrors.map((issue) => `${issue.field}: ${issue.message}`).join("; ");
+          serverMsg = `${serverMsg}: ${details}`;
+        }
       } catch {
         // Ignorar fallo de parseo
       }

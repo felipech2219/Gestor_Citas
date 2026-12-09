@@ -84,9 +84,9 @@ function AppContent() {
         <Route
           path="/appointments"
           element={
-            <ProtectedRoute>
+            <RoleRoute allowedRoles={["Administrador", "Cliente", "Entrenador", "Empleado"]}>
               <Appointments />
-            </ProtectedRoute>
+            </RoleRoute>
           }
         />
 

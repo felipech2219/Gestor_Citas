@@ -24,6 +24,16 @@
             "date": 1796672672209,
             "name": "logs\\2026-12-07-app.log",
             "hash": "c1132655d940178b724f3f1ef5cef81970d2ed217754e3e775a9c3178589addc"
+        },
+        {
+            "date": 1796791198638,
+            "name": "logs\\2026-12-08-app.log",
+            "hash": "139e6851e513329f66b9c6cc99e3c5e16c4c50dcf4f4402f46c637a669c48c2a"
+        },
+        {
+            "date": 1796797766902,
+            "name": "logs\\2026-12-09-app.log",
+            "hash": "c355e4f73c8fad75203905c01787ce4bf14c7b92c3fbd95d647992f098eacbfc"
         }
     ],
     "hashType": "sha256"
