@@ -120,7 +120,7 @@ function Appointments() {
   const { user, hasRole } = useAuth();
   const isAdmin = hasRole(["Administrador"]);
   const isTrainer = hasRole(["Entrenador", "Empleado"]);
-  const canManage = hasRole(["Administrador", "Cliente"]);
+  const canCreateAppointments = isAdmin || isTrainer;
   const isClient = hasRole(["Cliente"]);
   const {
     appointments,
@@ -379,6 +379,7 @@ function Appointments() {
   }, [computeAvailableSlots, editFecha, editEmpleadoId, editDuration, editingAppointment]);
 
   const onSubmitCreate = async (data) => {
+    if (!canCreateAppointments) return;
     setIsSubmitting(true);
     setFormError(null);
 
@@ -627,7 +628,7 @@ function Appointments() {
           <label htmlFor="appointments-date-filter" className="text-sm font-medium text-gray-600">Fecha:</label>
           <Input id="appointments-date-filter" type="date" value={appointmentDateFilter} onChange={(event) => setAppointmentDateFilter(event.target.value)} className="w-auto" />
           {appointmentDateFilter && <Button type="button" variant="outline" onClick={() => setAppointmentDateFilter("")}>Todas las fechas</Button>}
-          {canManage && (
+          {canCreateAppointments && (
             <Button onClick={() => {
               setFormError(null);
               setIsCreateOpen(true);

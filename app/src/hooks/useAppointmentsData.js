@@ -59,7 +59,7 @@ export function useAppointmentsData({ user, isAdmin, isClient, isTrainer }) {
       setExtras(asList(extrasResult));
       setEmployees(employeeItems);
       const clientItems = asList(clientsResult);
-      setClients(isAdmin ? clientItems : isClient && user?.id ? [user] : []);
+      setClients(isAdmin || isTrainer ? clientItems : isClient && user?.id ? [user] : []);
       setStatuses(asList(statusesResult));
       setSchedules(asList(schedulesResult));
       setRestrictions(asList(restrictionsResult));
