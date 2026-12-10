@@ -140,6 +140,10 @@ function Appointments() {
     () => employees.filter((employee) => employee.activo !== false && employee.usuario?.activo !== false),
     [employees]
   );
+  const availableExtras = useMemo(
+    () => extras.filter((extra) => extra.activo !== false),
+    [extras]
+  );
   const [appointmentDateFilter, setAppointmentDateFilter] = useState("");
 
   // Modales
@@ -717,28 +721,33 @@ function Appointments() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Servicios Adicionales (Opcional):
               </label>
-              {extras.length === 0 ? (
-                <p className="text-xs text-gray-400 italic">No hay servicios adicionales registrados.</p>
+              {availableExtras.length === 0 ? (
+                <p className="text-xs text-gray-400 italic">No hay servicios adicionales activos disponibles.</p>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 border border-gray-200 rounded-md bg-gray-50">
-                  {extras.map((ex) => {
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 border border-gray-200 rounded-md bg-gray-50">
+                  {availableExtras.map((ex) => {
                     const exId = String(ex.id || ex._id);
-                    const title = ex.nombre || ex.name;
+                    const title = ex.nombre || ex.name || "Adicional sin nombre";
+                    const description = ex.descripcion || ex.description;
                     const price = ex.precio ?? ex.price ?? 0;
 
                     return (
                       <label
                         key={exId}
-                        className="flex items-center gap-2 p-1.5 rounded hover:bg-white text-xs font-medium text-gray-700 cursor-pointer border border-transparent hover:border-gray-200"
+                        className="flex items-start gap-2 p-2 rounded bg-white text-xs text-gray-700 cursor-pointer border border-gray-200 hover:border-indigo-300 hover:bg-indigo-50/40"
                       >
                         <input
                           type="checkbox"
                           value={exId}
-                          className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                          className="mt-0.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                           {...registerCreate("adicionales")}
                         />
-                        <span className="truncate">
-                          {title} (+${price})
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="break-words font-semibold">{title}</span>
+                            <span className="shrink-0 whitespace-nowrap font-bold text-indigo-700">+${Number(price).toLocaleString()}</span>
+                          </span>
+                          {description && <span className="mt-1 block whitespace-normal break-words leading-relaxed text-gray-500">{description}</span>}
                         </span>
                       </label>
                     );
@@ -957,25 +966,36 @@ function Appointments() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Servicios Adicionales (Opcional):
                 </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-36 overflow-y-auto p-2 border border-gray-200 rounded-md bg-gray-50">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 border border-gray-200 rounded-md bg-gray-50">
                   {extras.map((ex) => {
                     const exId = String(ex.id || ex._id);
-                    const title = ex.nombre || ex.name;
+                    const title = ex.nombre || ex.name || "Adicional sin nombre";
+                    const description = ex.descripcion || ex.description;
                     const price = ex.precio ?? ex.price ?? 0;
+                    const selectedForEdit = (Array.isArray(editAdicionales) ? editAdicionales : [editAdicionales])
+                      .map(String)
+                      .includes(exId);
+                    const unavailableForEdit = ex.activo === false && !selectedForEdit;
 
                     return (
                       <label
                         key={exId}
-                        className="flex items-center gap-2 p-1.5 rounded hover:bg-white text-xs font-medium text-gray-700 cursor-pointer border border-transparent hover:border-gray-200"
+                        className={`flex items-start gap-2 p-2 rounded bg-white text-xs text-gray-700 border border-gray-200 ${unavailableForEdit ? "cursor-not-allowed opacity-60" : "cursor-pointer hover:border-indigo-300 hover:bg-indigo-50/40"}`}
                       >
                         <input
                           type="checkbox"
                           value={exId}
-                          className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                          disabled={unavailableForEdit}
+                          className="mt-0.5 shrink-0 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                           {...registerEdit("adicionales")}
                         />
-                        <span className="truncate">
-                          {title} (+${price})
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="break-words font-semibold">{title}</span>
+                            <span className="shrink-0 whitespace-nowrap font-bold text-indigo-700">+${Number(price).toLocaleString()}</span>
+                          </span>
+                          {description && <span className="mt-1 block whitespace-normal break-words leading-relaxed text-gray-500">{description}</span>}
+                          {ex.activo === false && <span className="mt-1 block font-medium text-amber-700">Inactivo</span>}
                         </span>
                       </label>
                     );
