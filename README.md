@@ -18,17 +18,7 @@ En proceso
   ```
 - **XAMPP** instalado con los servicios de **Apache** y **MySQL**.
 
-
 # Guía Paso a Paso para Ejecutar el Proyecto
-
-El proyecto se compone de dos partes: el **Backend (API en Node/Express/Prisma)** y el **Frontend (App en React + Vite)**, interactuando con la base de datos MySQL en XAMPP.
-
-```text
-Gestor_Citas/
-├── api/   <-- Backend REST (Node.js, Express, Prisma, MySQL)
-└── app/   <-- Frontend SPA (React, Vite, Tailwind CSS, shadcn/ui)
-```
-
 ## 1. Iniciar los Servicios en XAMPP
 
 1. Abre el **XAMPP Control Panel**.
@@ -111,18 +101,4 @@ La funcionalidad principal del sistema es la gestión de citas, permitiendo rela
 El sistema validará automáticamente la disponibilidad de cada entrenador considerando sus horarios, restricciones, servicios asignados y citas existentes, evitando conflictos y traslapes en la agenda.
 
 # Objetivo Principal
-Permitir que los clientes agenden sesiones de entrenamiento con entrenadores especializados, calculando automáticamente el costo y duración total de la cita según el servicio principal y los servicios adicionales seleccionados, garantizando siempre la disponibilidad real del entrenador y la correcta gestión de la agenda.
-
-# Servicios Principales
-- Entrenamiento Personalizado
-- Entrenamiento de Fuerza
-- Pérdida de Peso
-- Entrenamiento Funcional
-- Rehabilitación Física
-
-# Servicios Adicionales
-- Evaluación Física Inicial
-- Seguimiento de Progreso
-- Sesión de Estiramiento Guiado
-- Plan nutricional básico
-
+Permitir que los clientes tengan sesiones de entrenamiento con entrenadores especializados, calculando automáticamente el costo y duración total de la cita según el servicio principal, garantizando siempre la disponibilidad real del entrenador y la correcta gestión de la agenda.
