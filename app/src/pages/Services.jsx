@@ -1,15 +1,14 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm, Controller } from "react-hook-form";
 import { useAuth } from "../auth/useAuth";
 import {
-  getServices,
   createService,
   updateService,
   toggleServiceStatus,
   uploadImage,
 } from "../services/servicesService";
-import { getSpecialties } from "../services/specialtiesService";
+import { useServicesData } from "../hooks/useServicesData";
 import DataStatus from "../components/common/DataStatus";
 import RequiredMark from "../components/common/RequiredMark";
 import {
@@ -49,11 +48,14 @@ function Services() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole(["Administrador"]);
 
-  const [services, setServices] = useState([]);
-  const [specialties, setSpecialties] = useState([]);
-  const [specialtiesError, setSpecialtiesError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const {
+    services,
+    specialties,
+    specialtiesError,
+    loading,
+    error,
+    refreshServicesData,
+  } = useServicesData();
 
   const [selectedService, setSelectedService] = useState(null);
 
@@ -102,45 +104,6 @@ function Services() {
   } = useForm();
   const editValues = watchEdit();
 
-  const fetchServices = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [servicesResult, specialtiesResult] = await Promise.allSettled([
-        getServices(),
-        getSpecialties(),
-      ]);
-
-      const servicesRes = servicesResult.status === "fulfilled" ? servicesResult.value : [];
-      const specialtiesRes = specialtiesResult.status === "fulfilled" ? specialtiesResult.value : [];
-
-      const items = Array.isArray(servicesRes) ? servicesRes : servicesRes?.data || [];
-      const specItems = Array.isArray(specialtiesRes)
-        ? specialtiesRes
-        : Array.isArray(specialtiesRes?.data)
-          ? specialtiesRes.data
-          : [];
-
-      setServices(items);
-      setSpecialties(specItems);
-      setSpecialtiesError(
-        specialtiesResult.status === "rejected"
-          ? specialtiesResult.reason?.message || "No se pudieron cargar las especialidades."
-          : specItems.length === 0
-            ? "No hay especialidades activas disponibles."
-            : null
-      );
-      setError(null);
-    } catch (err) {
-      setError(err.message || "Error al cargar los servicios");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchServices();
-  }, [fetchServices]);
-
   const onSubmitCreate = async (data) => {
     setIsSubmitting(true);
     setFormError(null);
@@ -175,7 +138,7 @@ function Services() {
       resetCreate();
       setCreateImageFile(null);
       setIsCreateOpen(false);
-      await fetchServices();
+      await refreshServicesData();
     } catch (err) {
       setFormError(err.message || "Error al guardar el servicio");
     } finally {
@@ -237,7 +200,7 @@ function Services() {
       setNotification(`Servicio "${data.nombre}" actualizado correctamente.`);
       setEditingService(null);
       setEditImageFile(null);
-      await fetchServices();
+      await refreshServicesData();
     } catch (err) {
       setFormError(err.message || "Error al actualizar el servicio");
     } finally {
@@ -257,7 +220,7 @@ function Services() {
       setStatusLoadingId(serviceId);
       await toggleServiceStatus(serviceId, nextStatus);
       setNotification(`Servicio ${nextStatus ? "activado" : "desactivado"} correctamente.`);
-      await fetchServices();
+      await refreshServicesData();
     } catch (err) {
       setNotification(null);
       alert(err.message || "No se pudo cambiar el estado del servicio");

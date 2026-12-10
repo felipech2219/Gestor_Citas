@@ -1,8 +1,7 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "../auth/useAuth";
 import {
-  getAppointments,
   createAppointment,
   updateAppointment,
   cancelAppointment,
@@ -10,13 +9,7 @@ import {
   checkAppointmentAvailability,
   getEmployeeSchedule,
 } from "../services/appointmentsService";
-import { getServices } from "../services/servicesService";
-import { getExtras } from "../services/extrasService";
-import { getEmployees } from "../services/employeesService";
-import { getClients } from "../services/clientsService";
-import { getAppointmentStatuses } from "../services/appointmentStatusesService";
-import { getSchedules } from "../services/schedulesService";
-import { getRestrictions } from "../services/restrictionsService";
+import { useAppointmentsData } from "../hooks/useAppointmentsData";
 import DataStatus from "../components/common/DataStatus";
 import RequiredMark from "../components/common/RequiredMark";
 import {
@@ -128,19 +121,21 @@ function Appointments() {
   const isAdmin = hasRole(["Administrador"]);
   const isTrainer = hasRole(["Entrenador", "Empleado"]);
   const canManage = hasRole(["Administrador", "Cliente"]);
-
-  const [appointments, setAppointments] = useState([]);
-  const [availabilityAppointments, setAvailabilityAppointments] = useState([]);
-  const [services, setServices] = useState([]);
-  const [extras, setExtras] = useState([]);
-  const [employees, setEmployees] = useState([]);
-  const [clients, setClients] = useState([]);
-  const [statuses, setStatuses] = useState([]);
-  const [schedules, setSchedules] = useState([]);
-  const [restrictions, setRestrictions] = useState([]);
-
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const isClient = hasRole(["Cliente"]);
+  const {
+    appointments,
+    availabilityAppointments,
+    services,
+    extras,
+    employees,
+    clients,
+    statuses,
+    schedules,
+    restrictions,
+    loading,
+    error,
+    refreshAppointmentsData,
+  } = useAppointmentsData({ user, isAdmin, isClient, isTrainer });
   const [appointmentDateFilter, setAppointmentDateFilter] = useState("");
 
   // Modales
@@ -375,55 +370,6 @@ function Appointments() {
     return computeAvailableSlots(editFecha, editEmpleadoId, editDuration, aptId);
   }, [computeAvailableSlots, editFecha, editEmpleadoId, editDuration, editingAppointment]);
 
-  const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [appRes, servRes, extRes, empRes, cliRes, statusRes, schedRes, restrRes] = await Promise.all([
-        getAppointments().catch(() => []),
-        getServices().catch(() => []),
-        getExtras().catch(() => []),
-        getEmployees().catch(() => []),
-        getClients().catch(() => []),
-        getAppointmentStatuses().catch(() => []),
-        getSchedules().catch(() => []),
-        getRestrictions().catch(() => []),
-      ]);
-
-      const appointmentItems = Array.isArray(appRes) ? appRes : appRes?.data || [];
-      setAvailabilityAppointments(appointmentItems);
-      const employeeItems = Array.isArray(empRes) ? empRes : empRes?.data || [];
-      const ownEmployee = employeeItems.find((employee) =>
-        String(employee.usuarioId || employee.usuario?.id || "") === String(user?.id || "")
-      );
-      const ownEmployeeId = user?.empleadoId || user?.empleado?.id || ownEmployee?.id;
-      const visibleAppointments = isAdmin
-        ? appointmentItems
-        : hasRole(["Cliente"])
-        ? appointmentItems.filter((appointment) => String(appointment.clienteId || appointment.cliente?.id || "") === String(user?.id || ""))
-        : hasRole(["Entrenador", "Empleado"]) && ownEmployeeId
-        ? appointmentItems.filter((appointment) => String(appointment.empleadoId || appointment.empleado?.id || "") === String(ownEmployeeId))
-        : [];
-      setAppointments(visibleAppointments);
-      setServices(Array.isArray(servRes) ? servRes : servRes?.data || []);
-      setExtras(Array.isArray(extRes) ? extRes : extRes?.data || []);
-      setEmployees(employeeItems);
-      const clientItems = Array.isArray(cliRes) ? cliRes : cliRes?.data || [];
-      setClients(isAdmin ? clientItems : hasRole(["Cliente"]) && user?.id ? [user] : []);
-      setStatuses(Array.isArray(statusRes) ? statusRes : statusRes?.data || []);
-      setSchedules(Array.isArray(schedRes) ? schedRes : schedRes?.data || []);
-      setRestrictions(Array.isArray(restrRes) ? restrRes : restrRes?.data || []);
-      setError(null);
-    } catch (err) {
-      setError(err.message || "Error al cargar las citas");
-    } finally {
-      setLoading(false);
-    }
-  }, [hasRole, isAdmin, user]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-
   const onSubmitCreate = async (data) => {
     setIsSubmitting(true);
     setFormError(null);
@@ -494,7 +440,7 @@ function Appointments() {
       setNotification(`Cita programada con éxito para ${clientDisplayName}.`);
       resetCreate();
       setIsCreateOpen(false);
-      await fetchData();
+      await refreshAppointmentsData();
     } catch (err) {
       setFormError(err.message || "Error al registrar la cita");
     } finally {
@@ -591,7 +537,7 @@ function Appointments() {
       await updateAppointment(targetId, payload);
       setNotification("Cita actualizada correctamente.");
       setEditingAppointment(null);
-      await fetchData();
+      await refreshAppointmentsData();
     } catch (err) {
       setFormError(err.message || "Error al actualizar la cita");
     } finally {
@@ -619,7 +565,7 @@ function Appointments() {
       await cancelAppointment(targetId, cancelReason.trim());
       setNotification("Cita cancelada correctamente.");
       setCancelingAppointment(null);
-      await fetchData();
+      await refreshAppointmentsData();
     } catch (err) {
       setFormError(err.message || "Error al cancelar la cita");
     } finally {
@@ -646,7 +592,7 @@ function Appointments() {
       await changeAppointmentStatus(targetId, Number(newStatusId));
       setNotification("Estado de la cita actualizado correctamente.");
       setStatusAppointment(null);
-      await fetchData();
+      await refreshAppointmentsData();
     } catch (err) {
       setFormError(err.message || "Error al cambiar el estado");
     } finally {

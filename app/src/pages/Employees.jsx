@@ -1,15 +1,13 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { useAuth } from "../auth/useAuth";
 import {
-  getEmployees,
   createEmployee,
   updateEmployee,
   toggleEmployeeStatus,
 } from "../services/employeesService";
-import { getServices } from "../services/servicesService";
-import { getSpecialties } from "../services/specialtiesService";
+import { useEmployeesData } from "../hooks/useEmployeesData";
 import DataStatus from "../components/common/DataStatus";
 import RequiredMark from "../components/common/RequiredMark";
 import {
@@ -50,11 +48,14 @@ function Employees() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole(["Administrador"]);
 
-  const [employees, setEmployees] = useState([]);
-  const [availableServices, setAvailableServices] = useState([]);
-  const [specialties, setSpecialties] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const {
+    employees,
+    availableServices,
+    specialties,
+    loading,
+    error,
+    refreshEmployeesData,
+  } = useEmployeesData();
 
   const [selectedEmployee, setSelectedEmployee] = useState(null);
 
@@ -98,32 +99,6 @@ function Employees() {
     formState: { errors: errorsEdit },
   } = useForm();
   const editValues = watchEdit();
-
-  const fetchEmployeesData = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [empData, servData, specData] = await Promise.all([
-        getEmployees(),
-        getServices(),
-        getSpecialties(),
-      ]);
-      const empItems = Array.isArray(empData) ? empData : empData?.data || [];
-      const servItems = Array.isArray(servData) ? servData : servData?.data || [];
-      const specItems = Array.isArray(specData) ? specData : specData?.data || [];
-      setEmployees(empItems);
-      setAvailableServices(servItems);
-      setSpecialties(specItems);
-      setError(null);
-    } catch (err) {
-      setError(err.message || "Error al cargar los empleados");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchEmployeesData();
-  }, [fetchEmployeesData]);
 
   const onSubmitCreate = async (data) => {
     setIsSubmitting(true);
@@ -174,7 +149,7 @@ function Employees() {
       setNotification(`Entrenador/a "${data.nombre} ${data.apellidos}" registrado/a exitosamente.`);
       resetCreate();
       setIsCreateOpen(false);
-      await fetchEmployeesData();
+      await refreshEmployeesData();
     } catch (err) {
       setFormError(err.message || "Error al registrar el empleado");
     } finally {
@@ -247,7 +222,7 @@ function Employees() {
 
       setNotification(`Entrenador/a "${data.nombre}" actualizado/a correctamente.`);
       setEditingEmployee(null);
-      await fetchEmployeesData();
+      await refreshEmployeesData();
     } catch (err) {
       setFormError(err.message || "Error al actualizar el entrenador");
     } finally {
@@ -267,7 +242,7 @@ function Employees() {
       setStatusLoadingId(empId);
       await toggleEmployeeStatus(empId, nextStatus);
       setNotification(`Entrenador ${nextStatus ? "activado" : "desactivado"} correctamente.`);
-      await fetchEmployeesData();
+      await refreshEmployeesData();
     } catch (err) {
       setNotification(null);
       alert(err.message || "No se pudo cambiar el estado del entrenador");

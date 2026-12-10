@@ -1,12 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useAuth } from "../auth/useAuth";
 import {
-  getExtras,
   createExtra,
   updateExtra,
   toggleExtraStatus,
 } from "../services/extrasService";
+import { useExtrasData } from "../hooks/useExtrasData";
 import DataStatus from "../components/common/DataStatus";
 import RequiredMark from "../components/common/RequiredMark";
 import {
@@ -43,9 +43,7 @@ function Extras() {
   const { hasRole } = useAuth();
   const isAdmin = hasRole(["Administrador"]);
 
-  const [extras, setExtras] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const { extras, loading, error, refreshExtras } = useExtrasData();
 
   const [selectedExtra, setSelectedExtra] = useState(null);
 
@@ -85,24 +83,6 @@ function Extras() {
   } = useForm();
   const editValues = watchEdit();
 
-  const fetchExtras = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await getExtras();
-      const items = Array.isArray(data) ? data : data?.data || [];
-      setExtras(items);
-      setError(null);
-    } catch (err) {
-      setError(err.message || "Error al cargar los servicios adicionales");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchExtras();
-  }, [fetchExtras]);
-
   const onSubmitCreate = async (data) => {
     setIsSubmitting(true);
     setFormError(null);
@@ -119,7 +99,7 @@ function Extras() {
       setNotification(`Servicio adicional "${data.nombre}" creado exitosamente.`);
       resetCreate();
       setIsCreateOpen(false);
-      await fetchExtras();
+      await refreshExtras();
     } catch (err) {
       setFormError(err.message || "Error al guardar el servicio adicional");
     } finally {
@@ -157,7 +137,7 @@ function Extras() {
 
       setNotification(`Servicio adicional "${data.nombre}" actualizado correctamente.`);
       setEditingExtra(null);
-      await fetchExtras();
+      await refreshExtras();
     } catch (err) {
       setFormError(err.message || "Error al actualizar el servicio adicional");
     } finally {
@@ -177,7 +157,7 @@ function Extras() {
       setStatusLoadingId(extraId);
       await toggleExtraStatus(extraId, nextStatus);
       setNotification(`Servicio adicional ${nextStatus ? "activado" : "desactivado"} correctamente.`);
-      await fetchExtras();
+      await refreshExtras();
     } catch (err) {
       setNotification(null);
       alert(err.message || "No se pudo cambiar el estado del servicio adicional");
