@@ -71,7 +71,7 @@ function getTodayLocalDate() {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-// Genera slots de tiempo cada 30 minutos entre start y end
+// Genera slots de tiempo cada hora entre start y end
 function generateTimeSlots(startHHmm, endHHmm) {
   const slots = [];
   if (!startHHmm || !endHHmm) return slots;
@@ -84,7 +84,7 @@ function generateTimeSlots(startHHmm, endHHmm) {
     const h = Math.floor(cur / 60);
     const m = cur % 60;
     slots.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
-    cur += 30;
+    cur += 60;
   }
   return slots;
 }
