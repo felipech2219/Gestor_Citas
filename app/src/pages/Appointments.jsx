@@ -136,6 +136,10 @@ function Appointments() {
     error,
     refreshAppointmentsData,
   } = useAppointmentsData({ user, isAdmin, isClient, isTrainer });
+  const activeEmployees = useMemo(
+    () => employees.filter((employee) => employee.activo !== false && employee.usuario?.activo !== false),
+    [employees]
+  );
   const [appointmentDateFilter, setAppointmentDateFilter] = useState("");
 
   // Modales
@@ -263,6 +267,10 @@ function Appointments() {
   const computeAvailableSlots = useCallback(
     (fecha, empleadoId, duracionMinutos, excludeCitaId = null) => {
       if (!fecha || !empleadoId || !duracionMinutos) return [];
+      const selectedEmployee = employees.find(
+        (employee) => String(employee.id || employee._id) === String(empleadoId)
+      );
+      if (selectedEmployee?.activo === false || selectedEmployee?.usuario?.activo === false) return [];
 
       const dayNum = getWeekDayNumber(fecha);
       // 1. Filtrar horarios de atención activos para este día de la semana
@@ -338,7 +346,7 @@ function Appointments() {
 
       return Array.from(new Set(validSlots)).sort();
     },
-    [schedules, restrictions, availabilityAppointments]
+    [employees, schedules, restrictions, availabilityAppointments]
   );
 
   // Slots disponibles para el formulario Crear
@@ -751,7 +759,7 @@ function Appointments() {
                 })}
               >
                 <option value="">-- Seleccionar entrenador --</option>
-                {employees.map((emp) => (
+                {activeEmployees.map((emp) => (
                   <option key={emp.id || emp._id} value={emp.id || emp._id}>
                     {getEmployeeOptionLabel(emp)}
                   </option>
@@ -986,7 +994,7 @@ function Appointments() {
                   })}
                 >
                   <option value="">-- Seleccionar entrenador --</option>
-                  {employees.map((emp) => (
+                  {activeEmployees.map((emp) => (
                     <option key={emp.id || emp._id} value={emp.id || emp._id}>
                       {getEmployeeOptionLabel(emp)}
                     </option>

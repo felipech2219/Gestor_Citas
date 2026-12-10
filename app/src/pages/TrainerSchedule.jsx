@@ -100,6 +100,10 @@ function TrainerSchedule() {
   const effectiveEmployeeId = isTrainer
     ? String(ownEmployee?.id || user?.empleadoId || user?.empleado?.id || "__none__")
     : selectedEmployeeId;
+  const activeEmployees = useMemo(
+    () => employees.filter((employee) => employee.activo !== false && employee.usuario?.activo !== false),
+    [employees]
+  );
 
   // Filtrado por entrenador seleccionado
   const filterByEmployee = (list) => {
@@ -118,6 +122,9 @@ function TrainerSchedule() {
   const filteredSchedules = schedules.filter((item) => {
     if (item.activo === false) return false;
     const scheduleEmployeeId = item.empleadoId || item.empleado?.id || item.employeeId;
+    if (scheduleEmployeeId != null && !activeEmployees.some(
+      (employee) => String(employee.id || employee._id) === String(scheduleEmployeeId)
+    )) return false;
     return effectiveEmployeeId === "all" || scheduleEmployeeId == null || String(scheduleEmployeeId) === String(effectiveEmployeeId);
   }).filter((item) => {
     const dayNumber = item.diaSemana?.numeroOrden ?? item.diaSemanaId;
@@ -145,8 +152,8 @@ function TrainerSchedule() {
 
   const availability = useMemo(() => {
     const trainers = effectiveEmployeeId === "all"
-      ? employees
-      : employees.filter((employee) => String(employee.id || employee._id) === String(effectiveEmployeeId));
+      ? activeEmployees
+      : activeEmployees.filter((employee) => String(employee.id || employee._id) === String(effectiveEmployeeId));
     return trainers.flatMap((employee) => {
       const employeeId = employee.id || employee._id;
       const employeeSchedules = filteredSchedules.filter((schedule) => {
@@ -183,7 +190,7 @@ function TrainerSchedule() {
         return [{ employeeId, employeeName: getEmployeeName(employeeId), slots, blocked }];
       });
     });
-  }, [employees, effectiveEmployeeId, selectedDate, filteredSchedules, filteredRestrictions, filteredAppointments]);
+  }, [activeEmployees, employees, effectiveEmployeeId, selectedDate, filteredSchedules, filteredRestrictions, filteredAppointments]);
 
   const sortedAppointments = [...filteredAppointments].sort((left, right) =>
     String(left.horaInicio || left.hora || "").localeCompare(String(right.horaInicio || right.hora || ""))
@@ -207,7 +214,7 @@ function TrainerSchedule() {
           <label htmlFor="schedule-date" className="text-xs font-medium text-gray-600">Fecha:</label>
           <input id="schedule-date" type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="text-sm border border-gray-200 rounded px-2 py-1" />
           {/* Filtro por entrenador */}
-          {!isTrainer && employees.length > 0 && (
+          {!isTrainer && activeEmployees.length > 0 && (
           <div className="flex items-center gap-2 bg-white p-2 rounded-lg border border-gray-200 shadow-xs">
             <Filter className="w-4 h-4 text-indigo-600 shrink-0" />
             <label htmlFor="trainer-select" className="text-xs font-medium text-gray-600">
@@ -220,7 +227,7 @@ function TrainerSchedule() {
               className="text-sm border-gray-200 rounded px-2 py-1 text-gray-700 bg-transparent focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
             >
               <option value="all">Todos los entrenadores</option>
-              {employees.map((emp) => (
+              {activeEmployees.map((emp) => (
                 <option key={emp.id || emp._id} value={emp.id || emp._id}>
                   {[
                     emp.usuario?.nombre || emp.nombre || emp.name,
