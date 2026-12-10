@@ -51,6 +51,7 @@ function Services() {
 
   const [services, setServices] = useState([]);
   const [specialties, setSpecialties] = useState([]);
+  const [specialtiesError, setSpecialtiesError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -104,16 +105,30 @@ function Services() {
   const fetchServices = useCallback(async () => {
     try {
       setLoading(true);
-      const [servicesRes, specialtiesRes] = await Promise.all([
-        getServices().catch(() => []),
-        getSpecialties().catch(() => []),
+      const [servicesResult, specialtiesResult] = await Promise.allSettled([
+        getServices(),
+        getSpecialties(),
       ]);
 
+      const servicesRes = servicesResult.status === "fulfilled" ? servicesResult.value : [];
+      const specialtiesRes = specialtiesResult.status === "fulfilled" ? specialtiesResult.value : [];
+
       const items = Array.isArray(servicesRes) ? servicesRes : servicesRes?.data || [];
-      const specItems = Array.isArray(specialtiesRes) ? specialtiesRes : specialtiesRes?.data || [];
+      const specItems = Array.isArray(specialtiesRes)
+        ? specialtiesRes
+        : Array.isArray(specialtiesRes?.data)
+          ? specialtiesRes.data
+          : [];
 
       setServices(items);
       setSpecialties(specItems);
+      setSpecialtiesError(
+        specialtiesResult.status === "rejected"
+          ? specialtiesResult.reason?.message || "No se pudieron cargar las especialidades."
+          : specItems.length === 0
+            ? "No hay especialidades activas disponibles."
+            : null
+      );
       setError(null);
     } catch (err) {
       setError(err.message || "Error al cargar los servicios");
@@ -140,7 +155,10 @@ function Services() {
       }
 
       // 2. Resolver especialidad válida (especialidadId numérico)
-      const parsedSpecId = Number(data.especialidadId) || (specialties[0]?.id ? Number(specialties[0].id) : 1);
+      const parsedSpecId = Number(data.especialidadId);
+      if (!parsedSpecId || !specialties.some((specialty) => Number(specialty.id) === parsedSpecId)) {
+        throw new Error("Selecciona una especialidad válida antes de guardar.");
+      }
 
       const payload = {
         nombre: data.nombre.trim(),
@@ -172,7 +190,7 @@ function Services() {
 
     const price = service.precioBase ?? service.precio ?? service.price ?? "";
     const duration = service.duracionMinutos ?? service.duracion ?? service.duration ?? "";
-    const specId = service.especialidadId ?? service.especialidad?.id ?? (specialties[0]?.id || 1);
+    const specId = service.especialidadId ?? service.especialidad?.id ?? "";
     const imgName = service.imagen ?? service.imagenUrl ?? null;
 
     resetEdit({
@@ -199,7 +217,10 @@ function Services() {
         finalImageName = uploadRes?.fileName || uploadRes?.data?.fileName || null;
       }
 
-      const parsedSpecId = Number(data.especialidadId) || (specialties[0]?.id ? Number(specialties[0].id) : 1);
+      const parsedSpecId = Number(data.especialidadId);
+      if (!parsedSpecId || !specialties.some((specialty) => Number(specialty.id) === parsedSpecId)) {
+        throw new Error("Selecciona una especialidad válida antes de guardar.");
+      }
 
       const payload = {
         nombre: data.nombre.trim(),
@@ -313,30 +334,32 @@ function Services() {
               )}
             </div>
 
-            {specialties.length > 0 && (
-              <div>
+            <div>
                 <label htmlFor="serv-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
                   Especialidad: <RequiredMark value={createValues.especialidadId} />
                 </label>
                 <select
                   id="serv-especialidad"
                   className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600 cursor-pointer"
+                  disabled={specialties.length === 0}
                   {...registerCreate("especialidadId", {
                     required: "La especialidad es obligatoria",
                   })}
                 >
-                  <option value="">Selecciona una especialidad</option>
+                  <option value="">{specialties.length ? "Selecciona una especialidad" : "No hay especialidades disponibles"}</option>
                   {specialties.map((spec) => (
                     <option key={spec.id} value={spec.id}>
                       {spec.nombre}
                     </option>
                   ))}
                 </select>
+                {specialtiesError && (
+                  <p className="text-xs text-amber-700 mt-1" role="status">{specialtiesError}</p>
+                )}
                 {errorsCreate.especialidadId && (
                   <p className="text-xs text-red-600 mt-1">{errorsCreate.especialidadId.message}</p>
                 )}
               </div>
-            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -448,7 +471,7 @@ function Services() {
               <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
                 Cancelar
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting || specialties.length === 0}>
                 {isSubmitting ? "Guardando..." : "Guardar Servicio"}
               </Button>
             </DialogFooter>
@@ -499,29 +522,32 @@ function Services() {
                 )}
               </div>
 
-              {specialties.length > 0 && (
-                <div>
+              <div>
                   <label htmlFor="edit-serv-especialidad" className="block text-sm font-medium text-gray-700 mb-1">
                     Especialidad: <RequiredMark value={editValues.especialidadId} />
                   </label>
                   <select
                     id="edit-serv-especialidad"
                     className="flex h-9 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-indigo-600 cursor-pointer"
+                    disabled={specialties.length === 0}
                     {...registerEdit("especialidadId", {
                       required: "La especialidad es obligatoria",
                     })}
                   >
+                    <option value="">{specialties.length ? "Selecciona una especialidad" : "No hay especialidades disponibles"}</option>
                     {specialties.map((spec) => (
                       <option key={spec.id} value={spec.id}>
                         {spec.nombre}
                       </option>
                     ))}
                   </select>
+                  {specialtiesError && (
+                    <p className="text-xs text-amber-700 mt-1" role="status">{specialtiesError}</p>
+                  )}
                   {errorsEdit.especialidadId && (
                     <p className="text-xs text-red-600 mt-1">{errorsEdit.especialidadId.message}</p>
                   )}
                 </div>
-              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -633,7 +659,7 @@ function Services() {
                 <Button type="button" variant="outline" onClick={() => setEditingService(null)} disabled={isSubmitting}>
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={isSubmitting}>
+                <Button type="submit" disabled={isSubmitting || specialties.length === 0}>
                   {isSubmitting ? "Actualizando..." : "Actualizar Servicio"}
                 </Button>
               </DialogFooter>

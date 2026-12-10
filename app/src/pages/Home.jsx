@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dumbbell, PlusCircle, Users, CalendarDays, ArrowRight, CheckCircle2, Clock3, ClipboardList, CalendarCheck, Settings2 } from "lucide-react";
+import { Dumbbell, PlusCircle, Users, CalendarDays, ArrowRight, CheckCircle2, Clock3, ClipboardList, CalendarCheck, Settings2, ShieldCheck } from "lucide-react";
 import logo from "@/assets/logo.png";
 
 function Home() {
@@ -80,6 +80,37 @@ function Home() {
             <Card className="group flex flex-col justify-between border-slate-200 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-red-200 hover:shadow-lg"><CardHeader><div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700"><Dumbbell aria-hidden="true" className="h-6 w-6" /></div><CardTitle className="text-xl">Servicios principales</CardTitle></CardHeader><CardContent className="space-y-4"><p className="text-sm leading-relaxed text-slate-600">Conoce los paquetes de entrenamiento, sus costos y duración.</p><Button asChild variant="link" className="h-auto min-h-10 justify-start px-0 text-red-700 hover:text-red-800"><Link to="/services">Explorar servicios <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button></CardContent></Card>
             <Card className="group flex flex-col justify-between border-slate-200 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-red-200 hover:shadow-lg"><CardHeader><div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700"><PlusCircle aria-hidden="true" className="h-6 w-6" /></div><CardTitle className="text-xl">Servicios adicionales</CardTitle></CardHeader><CardContent className="space-y-4"><p className="text-sm leading-relaxed text-slate-600">Descubre opciones que complementan tu entrenamiento y bienestar.</p><Button asChild variant="link" className="h-auto min-h-10 justify-start px-0 text-red-700 hover:text-red-800"><Link to="/extras">Ver adicionales <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button></CardContent></Card>
             <Card className="group flex flex-col justify-between border-slate-200 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-red-200 hover:shadow-lg"><CardHeader><div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700"><Users aria-hidden="true" className="h-6 w-6" /></div><CardTitle className="text-xl">Entrenadores</CardTitle></CardHeader><CardContent className="space-y-4"><p className="text-sm leading-relaxed text-slate-600">Conoce a los especialistas y encuentra el acompañamiento ideal.</p><Button asChild variant="link" className="h-auto min-h-10 justify-start px-0 text-red-700 hover:text-red-800"><Link to="/employees">Conocer entrenadores <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button></CardContent></Card>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  if (isTrainer) {
+    return (
+      <div className="w-full space-y-8 sm:space-y-10">
+        <section aria-labelledby="trainer-home-title" className="relative isolate overflow-hidden rounded-3xl bg-slate-900 px-6 py-10 text-white shadow-xl shadow-slate-900/10 sm:px-10 sm:py-14 lg:px-14">
+          <div aria-hidden="true" className="absolute -right-16 -top-24 -z-10 h-80 w-80 rounded-full border-[36px] border-red-600/20 sm:h-[26rem] sm:w-[26rem]" />
+          <div className="relative max-w-3xl">
+            <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-slate-700 bg-slate-800/80 px-3 py-2">
+              <img src={logo} alt="" className="h-10 w-10 rounded-full object-contain" />
+              <span className="text-xs font-bold uppercase tracking-[0.2em] text-red-300 sm:text-sm">Panel del entrenador</span>
+            </div>
+            <h1 id="trainer-home-title" className="mb-4 text-3xl font-black leading-tight tracking-tight sm:text-5xl">Tu agenda en <span className="text-red-500">KRONOS GYM</span></h1>
+            <p className="mb-7 max-w-2xl text-base leading-relaxed text-slate-200 sm:text-lg">Consulta tus citas, revisa tu agenda y mantén al día tu perfil profesional.</p>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg" className="min-h-11 bg-red-600 px-5 text-white hover:bg-red-700"><Link to="/appointments"><CalendarCheck aria-hidden="true" className="h-4 w-4" />Mis Citas</Link></Button>
+              <Button asChild variant="outline" size="lg" className="min-h-11 border-slate-500 bg-slate-900/40 text-white hover:bg-slate-800 hover:text-white"><Link to="/schedule-agenda"><CalendarDays aria-hidden="true" className="h-4 w-4" />Mi Agenda</Link></Button>
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="trainer-actions-title" className="space-y-6">
+          <div><p className="mb-2 text-sm font-bold uppercase tracking-[0.18em] text-red-700">Accesos directos</p><h2 id="trainer-actions-title" className="text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">Tu trabajo diario</h2></div>
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Card className="flex flex-col justify-between border-slate-200 shadow-sm"><CardHeader><div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700"><ClipboardList aria-hidden="true" className="h-6 w-6" /></div><CardTitle className="text-xl">Citas asignadas</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm leading-relaxed text-slate-600">Consulta tus próximas sesiones y la información de cada cliente.</p><Button asChild variant="link" className="h-auto min-h-10 justify-start px-0 text-red-700"><Link to="/appointments">Ver mis citas <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button></CardContent></Card>
+            <Card className="flex flex-col justify-between border-slate-200 shadow-sm"><CardHeader><div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700"><CalendarDays aria-hidden="true" className="h-6 w-6" /></div><CardTitle className="text-xl">Agenda y horarios</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm leading-relaxed text-slate-600">Revisa tus horarios asignados y las horas disponibles para atender.</p><Button asChild variant="link" className="h-auto min-h-10 justify-start px-0 text-red-700"><Link to="/schedule-agenda">Abrir mi agenda <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button></CardContent></Card>
+            <Card className="flex flex-col justify-between border-slate-200 shadow-sm"><CardHeader><div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50 text-red-700"><Users aria-hidden="true" className="h-6 w-6" /></div><CardTitle className="text-xl">Perfil profesional</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm leading-relaxed text-slate-600">Mantén actualizados tus datos de contacto y experiencia.</p><Button asChild variant="link" className="h-auto min-h-10 justify-start px-0 text-red-700"><Link to="/profile">Ver mi perfil <ArrowRight aria-hidden="true" className="h-4 w-4" /></Link></Button></CardContent></Card>
           </div>
         </section>
       </div>

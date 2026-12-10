@@ -162,9 +162,22 @@ function Restrictions() {
               restriction.hora_fin ||
               restriction.endTime;
             const restrictionEmployeeId = restriction.empleadoId ?? restriction.empleado?.id ?? restriction.employeeId;
+            const matchedEmployee = employees.find(
+              (employee) => String(employee.id ?? employee._id) === String(restrictionEmployeeId)
+            );
             const employeeName = restrictionEmployeeId == null
               ? "Todos los entrenadores"
-              : restriction.empleado?.nombre || restriction.empleado?.name || restriction.empleadoNombre || restriction.employee?.name || `Empleado #${restrictionEmployeeId}`;
+              : [
+                  restriction.empleado?.usuario?.nombre || restriction.empleado?.nombre || restriction.empleado?.name,
+                  restriction.empleado?.usuario?.primerApellido || restriction.empleado?.apellido || restriction.empleado?.apellidos,
+                ].filter(Boolean).join(" ") ||
+                restriction.empleadoNombre ||
+                restriction.employee?.name ||
+                [
+                  matchedEmployee?.usuario?.nombre || matchedEmployee?.nombre,
+                  matchedEmployee?.usuario?.primerApellido || matchedEmployee?.apellido || matchedEmployee?.apellidos,
+                ].filter(Boolean).join(" ") ||
+                `Empleado #${restrictionEmployeeId}`;
 
             return (
               <Card
@@ -277,12 +290,25 @@ function Restrictions() {
                 <div className="flex items-center justify-between pt-2 border-t border-gray-200">
                   <span className="text-gray-500 font-medium">Entrenador afectado:</span>
                   <span className="font-semibold text-gray-900">
-                    {selectedRestriction.empleado?.nombre ||
-                      selectedRestriction.empleadoNombre ||
-                      selectedRestriction.entrenador ||
-                      ((selectedRestriction.empleadoId ?? selectedRestriction.empleado?.id ?? selectedRestriction.employeeId) == null
+                    {(() => {
+                      const employeeId = selectedRestriction.empleadoId ?? selectedRestriction.empleado?.id ?? selectedRestriction.employeeId;
+                      const matchedEmployee = employees.find(
+                        (employee) => String(employee.id ?? employee._id) === String(employeeId)
+                      );
+                      return employeeId == null
                         ? "Todos los entrenadores"
-                        : `ID #${selectedRestriction.empleadoId ?? selectedRestriction.empleado?.id ?? selectedRestriction.employeeId}`)}
+                        : [
+                            selectedRestriction.empleado?.usuario?.nombre || selectedRestriction.empleado?.nombre || selectedRestriction.empleado?.name,
+                            selectedRestriction.empleado?.usuario?.primerApellido || selectedRestriction.empleado?.apellido || selectedRestriction.empleado?.apellidos,
+                          ].filter(Boolean).join(" ") ||
+                          selectedRestriction.empleadoNombre ||
+                          selectedRestriction.entrenador ||
+                          [
+                            matchedEmployee?.usuario?.nombre || matchedEmployee?.nombre,
+                            matchedEmployee?.usuario?.primerApellido || matchedEmployee?.apellido || matchedEmployee?.apellidos,
+                          ].filter(Boolean).join(" ") ||
+                          `ID #${employeeId}`;
+                    })()}
                   </span>
                 </div>
               </div>

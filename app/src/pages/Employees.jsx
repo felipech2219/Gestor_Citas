@@ -280,7 +280,7 @@ function Employees() {
     <section className="w-full">
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Empleados</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-800">Entrenadores</h1>
           <p className="text-gray-600 mt-1">
             Equipo de entrenadores y personal calificado del centro de entrenamiento.
           </p>

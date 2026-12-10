@@ -148,7 +148,7 @@ function EmployeeDetail() {
             </Card>
 
             {/* Horarios asignados al entrenador */}
-            <Card>
+            {schedules.length > 0 && <Card>
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
                   <Calendar className="w-5 h-5 text-indigo-600" />
@@ -156,11 +156,6 @@ function EmployeeDetail() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                {schedules.length === 0 ? (
-                  <p className="text-sm text-gray-500">
-                    No registra horarios asignados en el sistema.
-                  </p>
-                ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {schedules.map((s, idx) => (
                       <div
@@ -176,9 +171,8 @@ function EmployeeDetail() {
                       </div>
                     ))}
                   </div>
-                )}
               </CardContent>
-            </Card>
+            </Card>}
 
             {/* Restricciones asignadas al entrenador */}
             <Card>
