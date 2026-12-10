@@ -1503,10 +1503,10 @@ function Appointments() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="flex-1 text-xs text-gray-700 hover:bg-gray-100"
+                        className="flex-1 text-xs text-gray-700 hover:bg-indigo-600 hover:text-white hover:shadow-indigo-900/30"
                         onClick={() => handleOpenStatus(item)}
                       >
-                        <RefreshCw className="w-3.5 h-3.5 mr-1 text-indigo-600" />
+                        <RefreshCw className="w-3.5 h-3.5 mr-1 text-indigo-600 group-hover:text-white" />
                         Cambiar estado
                       </Button>
                       {isAdmin && !isCancelled && (
