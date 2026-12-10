@@ -125,6 +125,10 @@ export async function putResource(endpoint, data, fallbackEndpoint = null, error
       try {
         const errJson = await response.json();
         if (errJson?.message) serverMsg = errJson.message;
+        if (Array.isArray(errJson?.validationErrors) && errJson.validationErrors.length) {
+          const details = errJson.validationErrors.map((issue) => `${issue.field}: ${issue.message}`).join("; ");
+          serverMsg = `${serverMsg}: ${details}`;
+        }
       } catch {
         // Ignorar fallo de parseo
       }

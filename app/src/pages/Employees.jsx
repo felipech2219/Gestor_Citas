@@ -7,6 +7,7 @@ import {
   updateEmployee,
   toggleEmployeeStatus,
 } from "../services/employeesService";
+import { updateUser } from "../services/usersService";
 import { useEmployeesData } from "../hooks/useEmployeesData";
 import DataStatus from "../components/common/DataStatus";
 import RequiredMark from "../components/common/RequiredMark";
@@ -199,6 +200,25 @@ function Employees() {
         .filter((n) => !isNaN(n));
 
       const targetId = editingEmployee.id || editingEmployee._id;
+      const associatedUser = editingEmployee.usuario || editingEmployee;
+      const userId = editingEmployee.usuarioId || associatedUser.id;
+      const roleId = associatedUser.rolId || associatedUser.rol?.id;
+      const email = associatedUser.correo || associatedUser.email || editingEmployee.email;
+
+      if (!userId || !roleId || !email) {
+        throw new Error("No se pudieron identificar los datos de la cuenta asociada al entrenador.");
+      }
+
+      const nameParts = data.apellidos.trim().split(/\s+/);
+
+      await updateUser(userId, {
+        nombre: data.nombre.trim(),
+        primerApellido: nameParts[0],
+        segundoApellido: nameParts.slice(1).join(" ") || null,
+        correo: email,
+        telefono: data.telefono.trim() || null,
+        rolId: Number(roleId),
+      });
 
       // Especialidad id
       const matchedSpec = specialties.find(
@@ -207,15 +227,11 @@ function Employees() {
       const especialidadId = matchedSpec ? matchedSpec.id : (editingEmployee.especialidadId || 1);
 
       const payload = {
-        usuarioId: editingEmployee.usuarioId || editingEmployee.usuario?.id,
-        especialidadId,
+        usuarioId: Number(userId),
+        especialidadId: Number(especialidadId),
         codigoEmpleado: editingEmployee.codigoEmpleado || `EMP-${String(targetId).padStart(3, "0")}`,
         descripcion: data.biografia.trim(),
         servicioIds: sanitizedServices,
-        servicios: sanitizedServices,
-        nombre: data.nombre.trim(),
-        apellidos: data.apellidos.trim(),
-        telefono: data.telefono.trim(),
       };
 
       await updateEmployee(targetId, payload);
