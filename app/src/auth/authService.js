@@ -3,9 +3,8 @@ import { API_URL } from "../services/apiConfig";
 const TOKEN_KEY = "token";
 const USER_KEY = "user";
 
-/**
- * Servicio de autenticación según Semana 12.
- * Consume:
+/*
+ * Servicio de autenticación
  * POST /users/login
  * GET  /users/perfil
  * POST /users/register
