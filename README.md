@@ -6,7 +6,7 @@ Diego Felipe Chavarría Quesada
 2026
 
 # Estado
-En proceso
+Finalizado
 
 # Requisitos Previos
 
